@@ -44,6 +44,21 @@
   .err{color:#a33a20;font-size:14px;margin-top:8px}
   .ok{color:#3d5a1d;font-size:14px;margin-top:8px}
   .empty{opacity:.75;font-style:italic;padding:8px 0}
+  .app-row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:12px 0;border-top:1px solid rgba(48,61,37,.15)}
+  .app-row b{font-size:16px}
+  .pill.share{background:#cfe0a8}.pill.noshare{background:#e9dfc6}.pill.off{background:#e7c3b8}.pill.wait{background:#f3d98b}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
+  .kpis div{background:var(--ivory);border-radius:8px;padding:10px}
+  .kpis b{display:block;font:600 24px var(--serif)}
+  .kpis span{font-size:12px;opacity:.75}
+  table.days{width:100%;border-collapse:collapse;font-size:13px}
+  table.days th,table.days td{padding:7px 6px;border-bottom:1px solid rgba(48,61,37,.15);text-align:center}
+  table.days td:first-child,table.days th:first-child{text-align:left}
+  .chart{width:100%;height:140px}
+  .chart .l{fill:none;stroke:#5f7236;stroke-width:2}
+  .chart circle{fill:#5f7236}
+  .chart text{font:11px sans-serif;fill:#4a5540}
+  @media (max-width:640px){.kpis{grid-template-columns:1fr 1fr}}
   .guide-row{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:14px 0;border-top:1px solid rgba(48,61,37,.15)}
   .guide-row label.btn{margin:0;display:inline-flex;letter-spacing:.12em;text-transform:uppercase;font-size:11px;cursor:pointer}
   @media (max-width:640px){.guide-row{grid-template-columns:1fr 1fr}.guide-row>div{grid-column:1/-1}}
@@ -73,6 +88,7 @@
       <button type="button" data-status="published" aria-pressed="false">Publiés<span class="n" id="n-published">0</span></button>
       <button type="button" data-status="rejected" aria-pressed="false">Refusés<span class="n" id="n-rejected">0</span></button>
       <button type="button" data-status="codes" aria-pressed="false">Codes clients</button>
+      <button type="button" data-status="app" aria-pressed="false">Appli</button>
       <button type="button" data-status="guides" aria-pressed="false">Guides</button>
       <button type="button" data-status="settings" aria-pressed="false">Mot de passe</button>
     </div>
@@ -94,6 +110,17 @@
         <h2>Tous les codes</h2>
         <div id="codes-list"></div>
       </section>
+    </div>
+
+    <div id="view-app" hidden>
+      <section class="adm-card">
+        <h2>Donner l'accès à l'appli</h2>
+        <p class="note">Crée un code pour chaque personne, puis envoie-lui le lien <b>kenjiinne.com/app</b> et son code. Tu ne vois ses progrès que si elle active « Partager mes progrès avec Kenji » dans l'appli.</p>
+        <form id="app-form" class="row"><label>Pour qui ? (note pour toi)<input type="text" id="app-label" maxlength="80" placeholder="ex. Maman — test"></label><span></span><button class="btn btn-solid" type="submit" style="margin-bottom:14px">Créer l'accès</button></form>
+        <div id="app-new"></div>
+      </section>
+      <section class="adm-card"><h2>Utilisateurs de l'appli</h2><div id="app-list"></div></section>
+      <section class="adm-card" id="app-detail" hidden></section>
     </div>
 
     <div id="view-guides" hidden>
@@ -172,12 +199,14 @@
   function show(view) {
     current = view;
     Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-status") === view ? "true" : "false"); });
-    $("view-reviews").hidden = view === "codes" || view === "settings" || view === "guides";
+    $("view-reviews").hidden = view === "codes" || view === "settings" || view === "guides" || view === "app";
+    $("view-app").hidden = view !== "app";
     $("view-guides").hidden = view !== "guides";
     $("view-codes").hidden = view !== "codes";
     $("view-settings").hidden = view !== "settings";
     if (view === "codes") loadCodes();
     else if (view === "guides") loadGuides();
+    else if (view === "app") loadApp();
     else if (view !== "settings") loadReviews(view);
     else refreshCounts();
   }
@@ -268,6 +297,88 @@
         tb.appendChild(tr);
       });
       box.appendChild(tb);
+    }).catch(function () {});
+  }
+
+  /* ---------- app users ---------- */
+  var HAB = ["light","water","move","train","nourish","nature","screens","sleep"];
+  var HABN = {light:"Lumière du matin",water:"Hydratation",move:"Bouger",train:"Entraînement",nourish:"Repas vrais",nature:"Nature",screens:"Écrans coupés",sleep:"Coucher à l'heure"};
+  var GOALS = {energy:"Plus d'énergie",fat:"Perdre du gras",strength:"Gagner en force",sleep:"Mieux dormir",balance:"Se sentir mieux"};
+  function dk(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+  function sleepH(x){if(!x||!x.bed||!x.wake)return null;var b=x.bed.split(":"),w=x.wake.split(":"),m=(+w[0]*60+ +w[1])-(+b[0]*60+ +b[1]);if(m<=0)m+=1440;return Math.round(m/6)/10;}
+  function chart(pts){if(pts.length<2)return el("p","empty","Pas encore assez de données.");var W=600,H=140,pl=34,pr=8,pt=10,pb=22,ys=pts.map(function(p){return p[1];}),mn=Math.min.apply(null,ys),mx=Math.max.apply(null,ys);if(mx===mn){mx+=1;mn-=1;}
+    var X=function(i){return pl+i*(W-pl-pr)/(pts.length-1);},Y=function(v){return pt+(mx-v)*(H-pt-pb)/(mx-mn);};
+    var ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 "+W+" "+H);svg.setAttribute("class","chart");
+    var path=document.createElementNS(ns,"path");path.setAttribute("class","l");path.setAttribute("d",pts.map(function(p,i){return(i?"L":"M")+X(i)+" "+Y(p[1]);}).join(" "));svg.appendChild(path);
+    pts.forEach(function(p,i){var c=document.createElementNS(ns,"circle");c.setAttribute("cx",X(i));c.setAttribute("cy",Y(p[1]));c.setAttribute("r",3);svg.appendChild(c);});
+    [[mx,Y(mx)],[mn,Y(mn)]].forEach(function(a){var tx=document.createElementNS(ns,"text");tx.setAttribute("x",0);tx.setAttribute("y",a[1]+4);tx.textContent=String(Math.round(a[0]*10)/10).replace(".",",");svg.appendChild(tx);});
+    [[0,pl,"start"],[pts.length-1,W-pr,"end"]].forEach(function(a){var tx=document.createElementNS(ns,"text");tx.setAttribute("x",a[1]);tx.setAttribute("y",H-4);tx.setAttribute("text-anchor",a[2]);tx.textContent=pts[a[0]][0];svg.appendChild(tx);});
+    return svg;}
+  $("app-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    api("/api/admin/app", { method: "POST", body: JSON.stringify({ label: $("app-label").value }) }).then(function (d) {
+      var box = $("app-new"); box.textContent = "";
+      box.appendChild(el("p", "ok", "Accès créé. Envoie ce message à la personne :"));
+      var msg = "Voici ton accès à l'appli INNÉ 🌿\nOuvre kenjiinne.com/app sur ton téléphone et entre ce code : " + d.code + "\nEnsuite, ajoute-la à ton écran d'accueil pour l'avoir comme une vraie appli.";
+      var pre = el("div", "new-codes"); pre.style.whiteSpace = "pre-wrap"; pre.style.fontFamily = "inherit"; pre.style.fontSize = "15px"; pre.textContent = msg; box.appendChild(pre);
+      $("app-label").value = ""; loadApp();
+    }).catch(function () {});
+  });
+  function loadApp() {
+    var box = $("app-list"); box.textContent = "";
+    api("/api/admin/app").then(function (d) {
+      if (!d.clients.length) { box.appendChild(el("p", "empty", "Aucun accès pour le moment.")); return; }
+      d.clients.forEach(function (c) {
+        var row = el("div", "app-row"), l = el("div");
+        l.appendChild(el("b", "", c.name || c.label || c.code));
+        var st = c.revoked ? ["off","Désactivé"] : !c.activated_at ? ["wait","Pas encore ouvert"] : c.share ? ["share","Partage ses progrès"] : ["noshare","Ne partage pas"];
+        var meta = el("div", "note"); meta.appendChild(el("span", "pill " + st[0], st[1])); meta.appendChild(document.createTextNode("  " + c.code + (c.label && c.name ? " · " + c.label : "") + (c.synced_at ? " · mis à jour le " + fmt(c.synced_at) : "")));
+        l.appendChild(meta); row.appendChild(l);
+        var acts = el("div", "acts");
+        if (c.share && !c.revoked) acts.appendChild(btn("Voir ses progrès", "btn-solid", function () { showClient(c.id); }));
+        acts.appendChild(btn(c.revoked ? "Réactiver" : "Désactiver", "btn-ink", function () { api("/api/admin/app/" + c.id, { method: "POST", body: JSON.stringify({ action: c.revoked ? "restore" : "revoke" }) }).then(loadApp); }));
+        acts.appendChild(btn("Supprimer", "btn-danger", function () { if (window.confirm && !window.confirm("Supprimer cet accès ? La personne ne pourra plus ouvrir l'appli.")) return; api("/api/admin/app/" + c.id, { method: "POST", body: JSON.stringify({ action: "delete" }) }).then(function(){ $("app-detail").hidden = true; loadApp(); }); }));
+        row.appendChild(acts); box.appendChild(row);
+      });
+    }).catch(function () {});
+  }
+  function showClient(id) {
+    var box = $("app-detail"); box.hidden = false; box.textContent = ""; box.appendChild(el("p","empty","Chargement…"));
+    api("/api/admin/app/" + id).then(function (r) {
+      box.textContent = "";
+      var c = r.client, d = r.data;
+      if (!d) { box.appendChild(el("p","empty","Cette personne ne partage pas ses progrès.")); return; }
+      var p = d.profile || {}, days = d.days || {};
+      box.appendChild(el("h2", "", (p.name || c.label || "") + " — " + (p.edition === "women" ? "Femme" : "Homme")));
+      box.appendChild(el("p", "note", "Objectif : " + (GOALS[p.goal] || "—") + " · réveil " + (p.wake || "—") + " · coucher " + (p.bed || "—") + " · eau " + (p.water || "—") + " verres · partage accepté le " + fmt(c.consent_at)));
+      var last14 = []; for (var i = 13; i >= 0; i--) { var dt = new Date(); dt.setDate(dt.getDate() - i); last14.push(dk(dt)); }
+      var last7 = last14.slice(7), hab = 0, sl = [], en = [], trn = 0;
+      last7.forEach(function (k) { var x = days[k]; if (!x) return; hab += HAB.filter(function(h){return x.h && x.h[h];}).length; var s = sleepH(x); if (s) sl.push(s); if (x.e) en.push(x.e); trn += (x.tr||[]).length; });
+      var avg = function (a) { return a.length ? String(Math.round(a.reduce(function(s,v){return s+v;},0)/a.length*10)/10).replace(".",",") : "–"; };
+      var k = el("div", "kpis");
+      [[Math.round(hab/56*100)+" %","Habitudes (7 j)"],[avg(sl)+" h","Sommeil moyen"],[avg(en)+" /5","Énergie moyenne"],[String(trn),"Séances (7 j)"]].forEach(function(a){ var x = el("div"); x.appendChild(el("b","",a[0])); x.appendChild(el("span","",a[1])); k.appendChild(x); });
+      box.appendChild(k);
+      var tb = el("table", "days"), hr = el("tr");
+      ["Jour","Sommeil","Énergie","Humeur","Habitudes","Eau","Séances","Repas"].forEach(function(h){ hr.appendChild(el("th","",h)); }); tb.appendChild(hr);
+      last14.slice().reverse().forEach(function (k) {
+        var x = days[k], tr = el("tr"); var dd = new Date(k + "T12:00:00");
+        tr.appendChild(el("td","",dd.toLocaleDateString("fr-FR",{weekday:"short",day:"numeric",month:"short"})));
+        if (!x) { for (var j=0;j<7;j++) tr.appendChild(el("td","","·")); tb.appendChild(tr); return; }
+        var s = sleepH(x);
+        [s ? String(s).replace(".",",")+" h" : "–", x.e || "–", x.m || "–", HAB.filter(function(h){return x.h && x.h[h];}).length + "/8", x.w || 0, (x.tr||[]).map(function(t){return t.min+" min";}).join(", ") || "–", (x.meals||[]).length].forEach(function(v){ tr.appendChild(el("td","",String(v))); });
+        tb.appendChild(tr);
+      });
+      var wrap = el("div"); wrap.style.overflowX = "auto"; wrap.appendChild(tb); box.appendChild(wrap);
+      var ms = (d.metrics||[]).filter(function(m){return m.weight;});
+      box.appendChild(el("h2","", "Poids")); box.appendChild(chart(ms.map(function(m){ var x=new Date(m.d+"T12:00:00"); return [x.getDate()+"/"+(x.getMonth()+1), m.weight]; })));
+      var slp = []; last14.forEach(function(k){ var s = sleepH(days[k]); if (s) { var x=new Date(k+"T12:00:00"); slp.push([x.getDate()+"/"+(x.getMonth()+1), s]); } });
+      box.appendChild(el("h2","", "Sommeil (14 jours)")); box.appendChild(chart(slp));
+      if (p.edition === "women" && d.cycle && d.cycle.starts && d.cycle.starts.length) box.appendChild(el("p","note","Cycle : dernières règles le " + d.cycle.starts.slice().sort().pop().split("-").reverse().join("/") + " · durée moyenne " + (d.cycle.len||28) + " jours"));
+      var ws = Object.keys(d.weekly||{}).sort().reverse().slice(0,4);
+      if (ws.length) { box.appendChild(el("h2","", "Bilans de la semaine")); ws.forEach(function(w){ var r = d.weekly[w], b = el("div","adm-card"); b.style.background = "var(--ivory)"; b.appendChild(el("b","","Semaine du " + w.split("-").reverse().join("/") + (r.score ? " · " + r.score + "/10" : ""))); [["Ce qui a marché",r.wins],["Difficile",r.hard],["Intention",r.int]].forEach(function(a){ if (a[1]) b.appendChild(el("p","txt",a[0]+" : "+a[1])); }); box.appendChild(b); }); }
+      var notes = []; last14.slice().reverse().forEach(function(k){ var x = days[k]; if (!x) return; (x.meals||[]).forEach(function(m){ if (m.note) notes.push(k.split("-").reverse().slice(0,2).join("/") + " · repas : " + m.note); }); (x.tr||[]).forEach(function(t){ if (t.note) notes.push(k.split("-").reverse().slice(0,2).join("/") + " · séance : " + t.note); }); });
+      if (notes.length) { box.appendChild(el("h2","", "Ses notes")); notes.slice(0,15).forEach(function(n){ box.appendChild(el("p","note",n)); }); }
+      box.scrollIntoView({ behavior: "smooth" });
     }).catch(function () {});
   }
 

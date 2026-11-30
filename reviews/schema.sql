@@ -30,3 +30,25 @@ CREATE TABLE IF NOT EXISTS attempts (
   count INTEGER NOT NULL,
   first_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS app_clients (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT NOT NULL UNIQUE,
+  label TEXT,
+  token TEXT UNIQUE,
+  created_at TEXT NOT NULL,
+  activated_at TEXT,
+  revoked INTEGER NOT NULL DEFAULT 0,
+  share INTEGER NOT NULL DEFAULT 0,
+  consent_at TEXT,
+  name TEXT,
+  edition TEXT,
+  data TEXT,
+  synced_at TEXT,
+  seen_at TEXT,
+  push TEXT,
+  tz TEXT,
+  rem TEXT,
+  rem_sent TEXT,
+  ask_day TEXT,
+  ask_n INTEGER
+);

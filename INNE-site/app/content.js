@@ -1,0 +1,241 @@
+/* INNÉ app — texts, habits, lessons and daily tips (FR / EN). Content drawn from
+   "The Reconnection Protocol" (Women & Men editions) by Kenji Behary. */
+window.INNE_APP = {
+ habits: ["wake", "light", "water", "move", "train", "nourish", "nature", "screens", "sleep"],
+ ui: {
+  fr: {
+   lang: "Français",
+   tagline: "The Wisdom Within",
+   act_title: "Bienvenue dans INNÉ",
+   act_sub: "Ton accompagnement de chaque jour pour retrouver énergie, santé et confiance, en revenant à ce qui est naturel.",
+   act_code: "Ton code d'accès", act_help: "Kenji te donne ce code quand tu rejoins INNÉ.",
+   act_btn: "Entrer", act_bad: "Ce code n'est pas valide. Vérifie-le ou demande-le à Kenji.", act_off: "Pas de connexion. Réessaie quand tu es en ligne.", act_revoked: "Cet accès a été désactivé. Contacte Kenji.",
+   ob_next: "Continuer", ob_back: "Retour", ob_start: "Commencer",
+   ob1_t: "Comment t'appelles-tu ?", ob1_p: "Ton prénom",
+   ob2_t: "Quelle édition te correspond ?", ob2_s: "L'appli s'adapte à ta physiologie, comme les guides INNÉ.", ed_women: "Femme", ed_men: "Homme", ed_women_d: "Avec le suivi du cycle et des conseils selon ta phase.", ed_men_d: "Avec le rythme quotidien et la performance.",
+   ob3_t: "Ton objectif principal", g_energy: "Plus d'énergie", g_fat: "Perdre du gras", g_strength: "Gagner en force", g_sleep: "Mieux dormir", g_balance: "Me sentir mieux dans mon corps",
+   ob4_t: "Ton rythme", ob4_s: "On s'en sert pour tes rappels de sommeil et d'hydratation.", wake: "Réveil", bed: "Coucher", water_t: "Objectif d'eau", glasses: "verres de 25 cl",
+   ob5_t: "Avant de commencer", ob5_p1: "INNÉ est un accompagnement de coaching et d'éducation. Ce n'est pas un avis médical : en cas de doute, de douleur, de traitement ou de grossesse, parle à un professionnel de santé.",
+   ob5_p2: "Tes données restent sur ton téléphone. Tu peux, si tu le veux, les partager avec Kenji pour qu'il suive tes progrès.",
+   share_label: "Partager mes progrès avec Kenji", share_desc: "Kenji voit ton sommeil, ton énergie, tes habitudes, tes entraînements, tes repas (sans les photos) et tes mesures. Tu peux arrêter à tout moment : tes données sont alors supprimées de son côté.",
+   accept_label: "J'ai compris que INNÉ ne remplace pas un avis médical.",
+   log_cal: "Calendrier", cal_empty: "Rien de noté ce jour-là.", cal_legend_h: "habitudes", cal_add: "Ajouter à ce jour",
+   nut_t: "Calories & macros", nut_today: "Aujourd'hui", kcal: "kcal", n_p: "Protéines", n_c: "Glucides", n_f: "Lipides", n_g: "g",
+   ai_est: "Estimer avec l'IA", ai_wait: "Analyse en cours…", ai_hint: "Estimation approximative : tu peux corriger les chiffres.", ai_err: "Estimation impossible pour le moment. Réessaie ou remplis à la main.", ai_limit: "Limite du jour atteinte, réessaie demain.", ai_need: "Ajoute une photo ou une note d'abord.",
+   crave_t: "Une envie ?", crave_s: "Photo ou nom de ce qui te tente : INNÉ te dit si c'est une bonne idée, et pourquoi.", crave_ph: "Ex. : un paquet de bonbons", crave_go: "Demander à INNÉ", crave_photo: "Prendre en photo", crave_swap: "À la place", crave_note: "Avis indicatif, pas un avis médical.", crave_log: "Envies", v_go: "Bonne idée", v_moderate: "Avec modération", v_skip: "Plutôt non",
+   rem_t: "Rappels", rem_s: "Une notification au bon moment, même quand l'appli est fermée.", rem_enable: "Activer les rappels", rem_off: "Désactiver les rappels", rem_test: "Envoyer un test", rem_test_body: "Les rappels fonctionnent ✓", rem_ios: "Sur iPhone : ajoute d'abord l'appli à ton écran d'accueil (Partager → « Sur l'écran d'accueil »), ouvre-la depuis l'icône, puis active les rappels ici.", rem_denied: "Les notifications sont bloquées : autorise-les dans les réglages du téléphone.", rem_unsupported: "Ce navigateur ne gère pas les notifications.", rem_err: "Impossible d'activer les rappels pour le moment.",
+   rem_morning: "Réveil", rem_morning_d: "Verre d'eau, lumière, pas de téléphone", rem_water1: "Hydratation", rem_water1_d: "Milieu de journée", rem_water2: "Hydratation", rem_water2_d: "Fin d'après-midi", rem_review: "Bilan de la journée", rem_review_d: "Conseillé : à partir de 18 h",
+   tab_today: "Aujourd'hui", tab_log: "Journal", tab_progress: "Progrès", tab_learn: "Apprendre", tab_me: "Profil",
+   hello_m: "Bonjour", hello_a: "Bon après-midi", hello_e: "Bonsoir",
+   checkin: "Check-in du jour", energy: "Énergie", mood: "Humeur", sleep_q: "Sommeil", slept: "Nuit dernière", hours: "h",
+   habits_t: "Tes habitudes", done_of: "sur", streak: "jours de suite", streak1: "jour", water: "Eau", glass: "verres",
+   quick: "Ajouter", q_meal: "Repas", q_train: "Séance", q_measure: "Mesure", q_photo: "Photo",
+   tip_t: "Le conseil INNÉ du jour",
+   cycle_day: "Jour", of_cycle: "de ton cycle", next_period: "Prochaines règles estimées", cycle_set: "Indique le début de tes dernières règles pour suivre ton cycle.", cycle_log: "Mes règles ont commencé aujourd'hui", cycle_cfg: "Régler mon cycle",
+   phase_menstrual: "Phase menstruelle", phase_follicular: "Phase folliculaire", phase_ovulatory: "Phase ovulatoire", phase_luteal: "Phase lutéale",
+   body_needs: "Ce dont ton corps a besoin",
+   log_meals: "Repas", log_training: "Séances", log_measures: "Mesures", log_cycle: "Cycle", empty: "Rien pour l'instant.",
+   m_breakfast: "Petit-déjeuner", m_lunch: "Déjeuner", m_dinner: "Dîner", m_snack: "Snack / collation",
+   mt_label: "Dans ce repas", mt_protein: "Protéines", mt_veg: "Légumes / fruits", mt_whole: "Aliments bruts", mt_mindful: "Mangé au calme",
+   t_strength: "Force", t_cardio: "Cardio", t_mobility: "Mobilité / yoga", t_walk: "Marche", t_sport: "Sport", minutes: "min", intensity: "Intensité", note: "Note",
+   weight: "Poids", waist: "Tour de taille", hips: "Hanches", chest: "Poitrine", arm: "Bras", bodyfat: "Masse grasse", kg: "kg", cm: "cm",
+   save: "Enregistrer", cancel: "Annuler", delete: "Supprimer", add_photo: "Ajouter une photo", type: "Type", date: "Date",
+   prog_week: "Ta semaine", prog_habits: "Habitudes réalisées", prog_weight: "Poids", prog_sleep: "Heures de sommeil", prog_energy: "Énergie", prog_photos: "Photos de progrès", compare: "Comparer", compare_pick: "Choisis deux photos", no_data: "Pas encore assez de données.",
+   review_t: "Bilan de la semaine", review_s: "Chaque semaine, prends 3 minutes pour faire le point. C'est le Weekly Tracker de ton guide.", r_wins: "Ce qui a bien marché", r_hard: "Ce qui a été difficile", r_int: "Mon intention pour la semaine prochaine", r_score: "Ma semaine sur 10", r_saved: "Bilan enregistré.",
+   learn_s: "Les clés de The Reconnection Protocol, chapitre par chapitre.", read: "Lu", mark_read: "Marquer comme lu", this_week: "À mettre en pratique",
+   me_profile: "Mon profil", me_targets: "Mes objectifs", me_share: "Partage avec Kenji", me_last_sync: "Dernière synchronisation", me_never: "jamais", me_contact: "Écrire à Kenji", me_backup: "Sauvegarde", me_export: "Exporter mes données", me_import: "Importer une sauvegarde", me_install: "Installer l'appli", me_install_d: "Sur iPhone : bouton Partager puis « Sur l'écran d'accueil ». Sur Android : menu ⋮ puis « Installer l'application ».", me_reset: "Effacer toutes mes données", me_reset_q: "Effacer toutes tes données de ce téléphone ? Exporte une sauvegarde avant si tu veux les garder.", me_lang: "Langue", me_disclaimer: "INNÉ est un accompagnement de coaching et d'éducation, pas un avis médical.", me_imported: "Sauvegarde importée.", me_bad_file: "Ce fichier n'est pas une sauvegarde INNÉ.",
+   sync_on: "Partage activé", sync_off: "Partage désactivé", sync_err: "Synchronisation en attente (hors ligne).",
+   saved: "Enregistré", today: "Aujourd'hui", yesterday: "Hier"
+  },
+  en: {
+   lang: "English",
+   tagline: "The Wisdom Within",
+   act_title: "Welcome to INNÉ",
+   act_sub: "Your everyday companion to regain energy, health and confidence by returning to what's natural.",
+   act_code: "Your access code", act_help: "Kenji gives you this code when you join INNÉ.",
+   act_btn: "Enter", act_bad: "This code is not valid. Check it or ask Kenji.", act_off: "No connection. Try again when you're online.", act_revoked: "This access has been turned off. Contact Kenji.",
+   ob_next: "Continue", ob_back: "Back", ob_start: "Start",
+   ob1_t: "What's your name?", ob1_p: "Your first name",
+   ob2_t: "Which edition fits you?", ob2_s: "The app adapts to your physiology, like the INNÉ guides.", ed_women: "Women", ed_men: "Men", ed_women_d: "With cycle tracking and advice for each phase.", ed_men_d: "With your daily rhythm and performance.",
+   ob3_t: "Your main goal", g_energy: "More energy", g_fat: "Lose fat", g_strength: "Get stronger", g_sleep: "Sleep better", g_balance: "Feel better in my body",
+   ob4_t: "Your rhythm", ob4_s: "Used for your sleep and hydration targets.", wake: "Wake up", bed: "Bedtime", water_t: "Water target", glasses: "glasses of 250 ml",
+   ob5_t: "Before you start", ob5_p1: "INNÉ is coaching and education. It is not medical advice: if in doubt, in pain, on treatment or pregnant, talk to a health professional.",
+   ob5_p2: "Your data stays on your phone. If you want, you can share it with Kenji so he can follow your progress.",
+   share_label: "Share my progress with Kenji", share_desc: "Kenji sees your sleep, energy, habits, workouts, meals (without photos) and measurements. You can stop at any time: your data is then deleted on his side.",
+   accept_label: "I understand that INNÉ does not replace medical advice.",
+   log_cal: "Calendar", cal_empty: "Nothing logged that day.", cal_legend_h: "habits", cal_add: "Add to this day",
+   nut_t: "Calories & macros", nut_today: "Today", kcal: "kcal", n_p: "Protein", n_c: "Carbs", n_f: "Fat", n_g: "g",
+   ai_est: "Estimate with AI", ai_wait: "Analysing…", ai_hint: "Rough estimate: you can correct the numbers.", ai_err: "Can't estimate right now. Try again or fill it in by hand.", ai_limit: "Daily limit reached, try again tomorrow.", ai_need: "Add a photo or a note first.",
+   crave_t: "A craving?", crave_s: "Photo or name of what tempts you: INNÉ tells you if it's a good idea, and why.", crave_ph: "E.g. a bag of candy", crave_go: "Ask INNÉ", crave_photo: "Take a photo", crave_swap: "Instead", crave_note: "Guidance only, not medical advice.", crave_log: "Cravings", v_go: "Good idea", v_moderate: "In moderation", v_skip: "Better not",
+   rem_t: "Reminders", rem_s: "A notification at the right time, even when the app is closed.", rem_enable: "Turn on reminders", rem_off: "Turn off reminders", rem_test: "Send a test", rem_test_body: "Reminders are working ✓", rem_ios: "On iPhone: first add the app to your Home Screen (Share → “Add to Home Screen”), open it from the icon, then turn on reminders here.", rem_denied: "Notifications are blocked: allow them in your phone settings.", rem_unsupported: "This browser doesn't support notifications.", rem_err: "Can't turn on reminders right now.",
+   rem_morning: "Wake-up", rem_morning_d: "Glass of water, daylight, no phone", rem_water1: "Hydration", rem_water1_d: "Midday", rem_water2: "Hydration", rem_water2_d: "Late afternoon", rem_review: "Daily review", rem_review_d: "Recommended: from 6 pm",
+   tab_today: "Today", tab_log: "Journal", tab_progress: "Progress", tab_learn: "Learn", tab_me: "Profile",
+   hello_m: "Good morning", hello_a: "Good afternoon", hello_e: "Good evening",
+   checkin: "Daily check-in", energy: "Energy", mood: "Mood", sleep_q: "Sleep", slept: "Last night", hours: "h",
+   habits_t: "Your habits", done_of: "of", streak: "days in a row", streak1: "day", water: "Water", glass: "glasses",
+   quick: "Add", q_meal: "Meal", q_train: "Workout", q_measure: "Measure", q_photo: "Photo",
+   tip_t: "Today's INNÉ tip",
+   cycle_day: "Day", of_cycle: "of your cycle", next_period: "Next period (estimate)", cycle_set: "Enter the start of your last period to follow your cycle.", cycle_log: "My period started today", cycle_cfg: "Set up my cycle",
+   phase_menstrual: "Menstrual phase", phase_follicular: "Follicular phase", phase_ovulatory: "Ovulatory phase", phase_luteal: "Luteal phase",
+   body_needs: "What your body needs",
+   log_meals: "Meals", log_training: "Workouts", log_measures: "Measures", log_cycle: "Cycle", empty: "Nothing yet.",
+   m_breakfast: "Breakfast", m_lunch: "Lunch", m_dinner: "Dinner", m_snack: "Snack",
+   mt_label: "In this meal", mt_protein: "Protein", mt_veg: "Vegetables / fruit", mt_whole: "Whole foods", mt_mindful: "Ate calmly",
+   t_strength: "Strength", t_cardio: "Cardio", t_mobility: "Mobility / yoga", t_walk: "Walk", t_sport: "Sport", minutes: "min", intensity: "Intensity", note: "Note",
+   weight: "Weight", waist: "Waist", hips: "Hips", chest: "Chest", arm: "Arm", bodyfat: "Body fat", kg: "kg", cm: "cm",
+   save: "Save", cancel: "Cancel", delete: "Delete", add_photo: "Add a photo", type: "Type", date: "Date",
+   prog_week: "Your week", prog_habits: "Habits completed", prog_weight: "Weight", prog_sleep: "Hours of sleep", prog_energy: "Energy", prog_photos: "Progress photos", compare: "Compare", compare_pick: "Pick two photos", no_data: "Not enough data yet.",
+   review_t: "Weekly review", review_s: "Every week, take 3 minutes to look back. It's the Weekly Tracker from your guide.", r_wins: "What went well", r_hard: "What was hard", r_int: "My intention for next week", r_score: "My week out of 10", r_saved: "Review saved.",
+   learn_s: "The keys of The Reconnection Protocol, chapter by chapter.", read: "Read", mark_read: "Mark as read", this_week: "Put it into practice",
+   me_profile: "My profile", me_targets: "My targets", me_share: "Sharing with Kenji", me_last_sync: "Last sync", me_never: "never", me_contact: "Message Kenji", me_backup: "Backup", me_export: "Export my data", me_import: "Import a backup", me_install: "Install the app", me_install_d: "On iPhone: Share button, then “Add to Home Screen”. On Android: menu ⋮, then “Install app”.", me_reset: "Erase all my data", me_reset_q: "Erase all your data from this phone? Export a backup first if you want to keep it.", me_lang: "Language", me_disclaimer: "INNÉ is coaching and education, not medical advice.", me_imported: "Backup imported.", me_bad_file: "This file is not an INNÉ backup.",
+   sync_on: "Sharing on", sync_off: "Sharing off", sync_err: "Sync pending (offline).",
+   saved: "Saved", today: "Today", yesterday: "Yesterday"
+  }
+ },
+ habitText: {
+  fr: {
+   wake: ["Réveil sans téléphone", "Un grand verre d'eau, et pas d'écran les 30 premières minutes"],
+   light: ["Lumière du matin", "10 min dehors à la lumière naturelle après le réveil"],
+   water: ["Hydratation", "Atteindre ton objectif d'eau"],
+   move: ["Bouger", "Marcher, monter des escaliers, environ 7 000 pas"],
+   train: ["Entraînement ou mobilité", "Ta séance du jour, adaptée à ton énergie"],
+   nourish: ["Repas vrais", "Des protéines et des végétaux à chaque repas"],
+   nature: ["Nature", "Un moment dehors, loin des écrans"],
+   screens: ["Écrans coupés", "Lumière douce et écrans éteints 1 h avant de dormir"],
+   sleep: ["Coucher à l'heure", "Au lit à l'heure prévue"]
+  },
+  en: {
+   wake: ["Phone-free wake-up", "A big glass of water, no screens for the first 30 minutes"],
+   light: ["Morning light", "10 min outside in natural light after waking"],
+   water: ["Hydration", "Reach your water target"],
+   move: ["Move", "Walk, take the stairs, around 7,000 steps"],
+   train: ["Training or mobility", "Today's session, matched to your energy"],
+   nourish: ["Real meals", "Protein and plants at every meal"],
+   nature: ["Nature", "Time outside, away from screens"],
+   screens: ["Screens off", "Soft light and screens off 1 h before sleep"],
+   sleep: ["Bed on time", "In bed at your planned time"]
+  }
+ },
+ phases: {
+  fr: {
+   menstrual: { mood: "Libération et renouveau", train: "Mouvement doux : marche, mobilité, yoga. Écoute ton corps, le repos fait partie du progrès.", food: "Repas chauds et nourrissants, aliments riches en fer (lentilles, viande, épinards), bonne hydratation.", mind: "Ralentis, simplifie ton agenda. Tu n'as pas à performer comme les autres jours." },
+   follicular: { mood: "Expansion", train: "L'énergie revient : bon moment pour progresser en force et essayer de nouveaux défis.", food: "Ton corps gère mieux les glucides : profites-en autour de tes entraînements.", mind: "Clarté et motivation montent : lance tes projets, apprends quelque chose de nouveau." },
+   ovulatory: { mood: "Pic d'énergie", train: "Force et confiance au plus haut : tes séances les plus intenses ont leur place ici.", food: "Repas complets, beaucoup de végétaux, hydratation renforcée.", mind: "Moment idéal pour parler, présenter, voir du monde." },
+   luteal: { mood: "Retour vers l'intérieur", train: "L'énergie descend : séances modérées, plus de récupération, moins d'intensité.", food: "Tes besoins augmentent un peu : protéines, fibres, aliments riches en magnésium. Une envie de sucre est un signal, réponds-y avec de vrais aliments.", mind: "Besoin de calme et de stabilité : protège ton sommeil et ton temps pour toi." }
+  },
+  en: {
+   menstrual: { mood: "Release and reset", train: "Gentle movement: walks, mobility, yoga. Listen to your body, rest is part of progress.", food: "Warm, nourishing meals, iron-rich foods (lentils, meat, spinach), good hydration.", mind: "Slow down, simplify your schedule. You don't have to perform like on other days." },
+   follicular: { mood: "Expansion", train: "Energy is coming back: a good time to progress in strength and take on new challenges.", food: "Your body handles carbs better: use them around your workouts.", mind: "Clarity and motivation rise: start projects, learn something new." },
+   ovulatory: { mood: "Energy peak", train: "Strength and confidence are at their highest: your most intense sessions belong here.", food: "Complete meals, plenty of plants, extra hydration.", mind: "A great time to speak up, present, see people." },
+   luteal: { mood: "Turning inward", train: "Energy declines: moderate sessions, more recovery, less intensity.", food: "Your needs rise slightly: protein, fibre, magnesium-rich foods. A sugar craving is a signal, answer it with real food.", mind: "You need calm and stability: protect your sleep and your time." }
+  }
+ },
+ tips: {
+  fr: {
+   all: [
+    "Ton corps n'est pas une machine qui répond à des équations, c'est un système vivant qui répond à des signaux. Observe-les aujourd'hui.",
+    "Manger trop peu ne fait pas fondre le gras : ton corps se sent en manque et se protège. Nourris-le vraiment.",
+    "10 minutes de lumière naturelle le matin règlent ton horloge interne : énergie le jour, sommeil le soir.",
+    "La constance ne veut pas dire faire pareil tous les jours. Elle veut dire revenir, encore et encore.",
+    "Une envie forte de sucre est souvent un signal de fatigue ou de manque d'énergie. Commence par un vrai repas.",
+    "Ton environnement décide souvent à ta place. Rends la bonne option facile : de l'eau en vue, des fruits sur la table.",
+    "Le repos n'est pas une faiblesse : c'est là que ton corps s'adapte et devient plus fort.",
+    "Bouge un peu toutes les heures. Ton corps est fait pour le mouvement, pas pour huit heures assis.",
+    "Coupe les écrans une heure avant de dormir : la lumière bleue retarde l'hormone du sommeil.",
+    "Tu ne deviens pas quelqu'un en bonne santé à la fin du programme. Tu le deviens à chaque choix d'aujourd'hui.",
+    "Mange au calme, sans écran. Ton corps digère mieux quand il se sent en sécurité.",
+    "Va dehors aujourd'hui, même 15 minutes. La nature fait redescendre le stress plus vite que n'importe quel écran."
+   ],
+   men: [
+    "Utilise tes heures de pointe : place le travail le plus exigeant au moment où ta concentration est la plus haute.",
+    "Être impressionnant physiquement et être en bonne santé, ce n'est pas la même chose. Vise les deux, dans la durée.",
+    "Choisis l'heure d'entraînement qui convient à ton énergie, pas celle que tout le monde recommande."
+   ],
+   women: [
+    "Ton énergie n'est pas instable, elle suit un rythme. Demande-toi : où en suis-je dans mon cycle, et de quoi ai-je besoin ?",
+    "Tu n'as pas à fonctionner de la même façon chaque jour. Pousse quand ton énergie le permet, récupère quand ton corps le demande.",
+    "Sous-manger fait monter le cortisol et pousse ton corps à stocker. Le nourrir correctement, c'est le rassurer."
+   ]
+  },
+  en: {
+   all: [
+    "Your body is not a machine answering equations, it's a living system answering signals. Watch them today.",
+    "Eating too little doesn't melt fat: your body senses a lack and protects itself. Truly nourish it.",
+    "10 minutes of natural light in the morning set your internal clock: energy by day, sleep at night.",
+    "Consistency doesn't mean doing the same thing every day. It means coming back, again and again.",
+    "A strong sugar craving is often a sign of fatigue or low energy. Start with a real meal.",
+    "Your environment often decides for you. Make the good option easy: water in sight, fruit on the table.",
+    "Rest is not weakness: it's where your body adapts and gets stronger.",
+    "Move a little every hour. Your body is built for movement, not eight hours of sitting.",
+    "Screens off one hour before sleep: blue light delays your sleep hormone.",
+    "You don't become healthy at the end of the program. You become healthy with each choice today.",
+    "Eat calmly, without a screen. Your body digests better when it feels safe.",
+    "Go outside today, even for 15 minutes. Nature lowers stress faster than any screen."
+   ],
+   men: [
+    "Use your peak hours: put your most demanding work where your focus is highest.",
+    "Looking impressive and being healthy are not the same thing. Aim for both, for the long run.",
+    "Choose the training time that suits your energy, not the one everyone recommends."
+   ],
+   women: [
+    "Your energy isn't unstable, it follows a rhythm. Ask yourself: where am I in my cycle, and what do I need?",
+    "You don't have to function the same way every day. Push when your energy allows, recover when your body asks.",
+    "Under-eating raises cortisol and pushes your body to store. Nourishing it properly reassures it."
+   ]
+  }
+ },
+ lessons: {
+  fr: [
+   { t: "Retrouver ton énergie", s: "Chapitre 1",
+     women: ["Ton énergie n'est pas censée être stable. Au fil de ton cycle, ton corps traverse des environnements hormonaux différents : la phase menstruelle (libération et renouveau), la phase folliculaire (expansion), l'ovulation (pic) et la phase lutéale (retour vers l'intérieur).", "Le problème n'est pas tes variations, c'est de les ignorer. Au lieu de te demander « pourquoi je ne performe pas pareil aujourd'hui ? », demande-toi « où en suis-je dans mon rythme, et de quoi mon corps a-t-il besoin ? ».", "Quand tu travailles avec ton rythme, l'entraînement devient plus efficace, l'alimentation plus intuitive, et la pression baisse."],
+     men: ["L'énergie n'est pas illimitée. Elle se crée, se dépense et se restaure, selon ton sommeil, ton alimentation, ta récupération, ton mouvement et ton rythme.", "Ton corps suit un rythme sur 24 heures. La lumière du matin le lance, tes heures de pointe sont faites pour le travail exigeant, et la soirée doit préparer la récupération.", "Ton corps est ta machine. Apprends à la maîtriser plutôt qu'à la forcer."],
+     act: ["10 minutes de lumière naturelle chaque matin", "Note ton énergie chaque jour dans le check-in", "Réduis la lumière forte et les écrans le soir"] },
+   { t: "Nourrir ton corps", s: "Chapitre 2",
+     women: ["« Manger moins, bouger plus » paraît logique, mais ton corps n'est pas une machine à équations. Il se pose une seule question : « suis-je en sécurité, ai-je assez ? »", "Quand la nourriture manque ou manque de qualité, il ne brûle pas plus de gras : il se protège. Le métabolisme ralentit, le cortisol monte, le corps stocke.", "Tes besoins changent aussi au fil du cycle : les glucides passent mieux en première moitié, et tes besoins augmentent un peu en phase lutéale."],
+     men: ["Les solutions miracles (barres protéinées, shakes, gadgets) ne remplacent pas une vraie alimentation. Les résultats durables viennent de repas réels.", "Manger trop peu ou mal envoie un signal de manque : ton corps ralentit et stocke au lieu de construire.", "Des protéines à chaque repas, des végétaux, des aliments bruts : c'est la base pour récupérer et progresser."],
+     act: ["Des protéines et des végétaux à chaque repas", "Note tes repas dans le journal pendant une semaine", "Mange au calme, sans écran"] },
+   { t: "Bouger ton corps", s: "Chapitre 3",
+     women: ["Le mouvement n'est pas seulement l'entraînement. C'est tout ce que tu fais dans la journée : marcher, porter, monter, t'étirer.", "Un corps qui bouge régulièrement récupère mieux, gère mieux le stress et garde un métabolisme actif.", "Adapte l'intensité à ta phase : douceur pendant les règles, plus d'élan quand l'énergie remonte."],
+     men: ["Le mouvement de tous les jours compte autant que la séance. Huit heures assis ne se compensent pas avec une heure de salle.", "Marcher, monter les escaliers, t'étirer : ces gestes simples entretiennent ton dos, tes articulations et ton énergie.", "La mobilité protège ta carrière d'athlète comme ta vie de tous les jours."],
+     act: ["Environ 7 000 pas par jour", "Bouge un peu toutes les heures", "5 minutes de mobilité le matin ou le soir"] },
+   { t: "Entraîner ton corps", s: "Chapitre 4",
+     women: ["Ta capacité d'adaptation n'est pas constante pendant ton cycle. Certaines phases rendent la progression plus facile et la récupération plus rapide, d'autres demandent plus de douceur.", "S'entraîner avec ton rythme, c'est progresser sans t'épuiser : intensité quand ton corps est prêt, récupération quand il la demande.", "La force est une compétence : elle se construit séance après séance, avec patience."],
+     men: ["Être impressionnant et être en bonne santé, ce n'est pas la même chose. Les grandes carrières sportives montrent aussi le prix de l'excès.", "Entraîne-toi pour durer : progression structurée, récupération, et l'heure qui convient à ton énergie.", "La performance vient de la régularité, pas de la souffrance."],
+     act: ["Note chaque séance dans le journal", "Une séance de force au moins deux fois par semaine", "Un vrai jour de récupération par semaine"] },
+   { t: "Créer un environnement sain", s: "Chapitre 5",
+     women: ["Ton environnement décide souvent à ta place : ce qui est visible, facile et proche devient une habitude.", "La lumière, le bruit, les écrans, la nature : tout influence ton système nerveux et ton sommeil.", "Rends la bonne option facile et la mauvaise un peu plus difficile."],
+     men: ["Ton environnement façonne tes choix plus que ta volonté. Organise-le pour que les bonnes décisions soient naturelles.", "Lumière naturelle le jour, lumière douce le soir, moins d'écrans, plus de nature : ton corps retrouve son rythme.", "Entoure-toi de ce qui te tire vers le haut."],
+     act: ["Un moment dans la nature chaque jour", "Écrans coupés 1 h avant de dormir", "Prépare ton espace pour le lendemain le soir"] },
+   { t: "Ta nouvelle identité", s: "Chapitre 6",
+     women: ["La transformation durable ne vient pas d'un objectif atteint, mais de la personne que tu deviens.", "Tu n'as jamais eu une mauvaise génétique ni un manque de volonté : tu suivais un système qui ignorait ta biologie.", "Chaque semaine, regarde ce qui a marché et ce qui a été difficile. Tu deviens ton propre guide."],
+     men: ["La santé et la forme ne sont pas un programme de 12 semaines : c'est une identité.", "Chaque choix est un vote pour la personne que tu deviens. Pas besoin d'être parfait, seulement de revenir.", "Le but n'est pas d'atteindre un objectif, c'est de devenir quelqu'un qui sait continuer à grandir."],
+     act: ["Fais ton bilan chaque semaine", "Écris ton intention pour la semaine suivante", "Célèbre une victoire, même petite"] }
+  ],
+  en: [
+   { t: "Restoring your energy", s: "Chapter 1",
+     women: ["Your energy isn't meant to be stable. Across your cycle, your body moves through different hormonal environments: the menstrual phase (release and reset), the follicular phase (expansion), ovulation (peak) and the luteal phase (turning inward).", "The problem isn't your fluctuations, it's ignoring them. Instead of asking “why am I not performing the same today?”, ask “where am I in my rhythm, and what does my body need?”.", "When you work with your rhythm, training gets more efficient, eating more intuitive, and the pressure drops."],
+     men: ["Energy is not unlimited. It is created, spent and restored, shaped by sleep, nutrition, recovery, movement and rhythm.", "Your body follows a 24-hour rhythm. Morning light starts it, your peak hours are for demanding work, and the evening should prepare recovery.", "Your body is your machine. Learn to master it rather than force it."],
+     act: ["10 minutes of natural light every morning", "Rate your energy every day in the check-in", "Reduce bright light and screens in the evening"] },
+   { t: "Nourishing your body", s: "Chapter 2",
+     women: ["“Eat less, move more” seems logical, but your body isn't a machine running equations. It asks one question: “am I safe, do I have enough?”", "When food is lacking or poor quality, it doesn't burn more fat: it protects itself. Metabolism slows, cortisol rises, the body stores.", "Your needs also change across your cycle: carbs are handled better in the first half, and your needs rise a little in the luteal phase."],
+     men: ["Miracle fixes (protein bars, shakes, gadgets) don't replace real food. Lasting results come from real meals.", "Eating too little or poorly sends a signal of lack: your body slows down and stores instead of building.", "Protein at every meal, plants, whole foods: that's the base to recover and progress."],
+     act: ["Protein and plants at every meal", "Log your meals in the journal for a week", "Eat calmly, without a screen"] },
+   { t: "Moving your body", s: "Chapter 3",
+     women: ["Movement isn't only training. It's everything you do during the day: walking, carrying, climbing, stretching.", "A body that moves regularly recovers better, handles stress better and keeps an active metabolism.", "Match the intensity to your phase: gentle during your period, more drive when energy rises."],
+     men: ["Everyday movement matters as much as the session. Eight hours of sitting isn't undone by one hour at the gym.", "Walking, taking the stairs, stretching: these simple moves look after your back, joints and energy.", "Mobility protects an athlete's career as much as everyday life."],
+     act: ["Around 7,000 steps a day", "Move a little every hour", "5 minutes of mobility morning or evening"] },
+   { t: "Training your body", s: "Chapter 4",
+     women: ["Your ability to adapt isn't constant across your cycle. Some phases make progress easier and recovery faster, others call for more gentleness.", "Training with your rhythm means progressing without burning out: intensity when your body is ready, recovery when it asks.", "Strength is a skill: it's built session after session, with patience."],
+     men: ["Looking impressive and being healthy are not the same. Great sporting careers also show the cost of excess.", "Train to last: structured progression, recovery, and the time of day that suits your energy.", "Performance comes from consistency, not suffering."],
+     act: ["Log every session in the journal", "Strength training at least twice a week", "One real recovery day a week"] },
+   { t: "Creating a healthier environment", s: "Chapter 5",
+     women: ["Your environment often decides for you: what is visible, easy and close becomes a habit.", "Light, noise, screens, nature: everything affects your nervous system and your sleep.", "Make the good option easy and the bad one a little harder."],
+     men: ["Your environment shapes your choices more than your willpower. Set it up so good decisions come naturally.", "Natural light by day, soft light at night, fewer screens, more nature: your body finds its rhythm again.", "Surround yourself with what pulls you up."],
+     act: ["Time in nature every day", "Screens off 1 h before sleep", "Prepare your space for tomorrow in the evening"] },
+   { t: "Your new identity", s: "Chapter 6",
+     women: ["Lasting change doesn't come from reaching a goal, but from the person you become.", "You never had bad genetics or a lack of willpower: you were following a system that ignored your biology.", "Every week, look at what worked and what was hard. You become your own guide."],
+     men: ["Health and fitness aren't a 12-week program: they're an identity.", "Every choice is a vote for the person you are becoming. You don't need to be perfect, only to come back.", "The goal isn't to reach a target, it's to become someone who knows how to keep growing."],
+     act: ["Do your review every week", "Write your intention for the next week", "Celebrate a win, even a small one"] }
+  ]
+ }
+};

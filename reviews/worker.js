@@ -12,6 +12,8 @@
      POST /api/admin/codes/delete          { code } remove an unused code
      POST /api/admin/password              { password } change the admin password   */
 
+import { vapidKeys, runReminders, localNow, REMINDERS } from "./push.js";
+
 const OFFERS = ["guide", "program", "private"];
 const LANGS = ["en", "es", "fr", "sv", "de", "it"];
 const MAX_FAILS = 8, FAIL_WINDOW = 15 * 60; // seconds
@@ -26,6 +28,9 @@ export default {
       return json({ error: "server" }, 500);
     }
   },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runReminders(env));
+  },
 };
 
 async function route(request, env, url) {
@@ -33,6 +38,12 @@ async function route(request, env, url) {
   const m = request.method;
   if (p === "/api/reviews" && m === "GET") return listPublished(env, url);
   if (p === "/api/reviews" && m === "POST") return submit(request, env);
+  if (p === "/api/app/activate" && m === "POST") return appActivate(request, env);
+  if (p === "/api/app/status" && m === "GET") return appStatus(request, env);
+  if (p === "/api/app/sync" && m === "POST") return appSync(request, env);
+  if (p === "/api/app/push-key" && m === "GET") return json({ key: (await vapidKeys(env)).pub });
+  if (p === "/api/app/push" && m === "POST") return appPush(request, env);
+  if (p === "/api/app/ask" && m === "POST") return appAsk(request, env);
   if (p.startsWith("/api/admin/")) {
     const auth = await checkAdmin(request, env);
     if (auth) return auth;
@@ -45,6 +56,11 @@ async function route(request, env, url) {
     if (p === "/api/admin/codes/delete" && m === "POST") return deleteCode(request, env);
     if (p === "/api/admin/password" && m === "POST") return changePassword(request, env);
     if (p === "/api/admin/guides" && m === "GET") return guideStatus(env);
+    if (p === "/api/admin/app" && m === "GET") return appList(env);
+    if (p === "/api/admin/app" && m === "POST") return appCreate(request, env);
+    const am = p.match(/^\/api\/admin\/app\/(\d+)$/);
+    if (am && m === "GET") return appDetail(env, Number(am[1]));
+    if (am && m === "POST") return appAction(request, env, Number(am[1]));
     const gm = p.match(/^\/api\/admin\/guides\/(women|men)$/);
     if (gm && m === "PUT") return guideUpload(request, env, gm[1]);
     if (gm && m === "GET") return guideDownload(env, gm[1]);
@@ -59,10 +75,10 @@ function json(data, status = 200) {
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" },
   });
 }
-async function body(request) {
+async function body(request, max) {
   if (request.method === "PUT") return null;
   const len = Number(request.headers.get("content-length") || 0);
-  if (len > 20000) return null;
+  if (len > (max || 20000)) return null;
   try { return await request.json(); } catch (e) { return null; }
 }
 const now = () => new Date().toISOString();
@@ -232,4 +248,178 @@ async function guideDownload(env, v) {
   const o = await env.GUIDES.get(GUIDE_KEY[v]);
   if (!o) return json({ error: "not_found" }, 404);
   return new Response(o.body, { headers: { "content-type": "application/pdf", "cache-control": "no-store", "content-disposition": 'attachment; filename="INNE-guide-' + v + '.pdf"' } });
+}
+
+/* ---------- INNÉ app: access codes and progress shared with consent ---------- */
+const APP_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function rand(n) { return Array.from(crypto.getRandomValues(new Uint8Array(n)), (x) => APP_ALPHA[x % APP_ALPHA.length]).join(""); }
+function appCodeNorm(s) { const r = String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^APP/, ""); return r.length === 8 ? "APP-" + r.slice(0, 4) + "-" + r.slice(4) : ""; }
+async function appClientByToken(request, env) {
+  const tok = request.headers.get("x-app-token") || "";
+  if (tok.length < 20) return null;
+  return env.DB.prepare("SELECT * FROM app_clients WHERE token = ?").bind(tok).first();
+}
+async function appActivate(request, env) {
+  const b = await body(request);
+  const code = appCodeNorm(b && b.code);
+  if (!code) return json({ error: "code" }, 400);
+  const c = await env.DB.prepare("SELECT * FROM app_clients WHERE code = ?").bind(code).first();
+  if (!c) return json({ error: "code" }, 400);
+  if (c.revoked) return json({ error: "revoked" }, 403);
+  let token = c.token;
+  if (!token) {
+    token = rand(32);
+    await env.DB.prepare("UPDATE app_clients SET token = ?, activated_at = ? WHERE id = ?").bind(token, now(), c.id).run();
+  }
+  let data = null;
+  if (c.share && c.data) { try { data = JSON.parse(c.data); } catch (e) {} }
+  return json({ ok: true, token, code, label: c.label || "", share: !!c.share, data });
+}
+async function appStatus(request, env) {
+  const c = await appClientByToken(request, env);
+  if (!c) return json({ error: "auth" }, 401);
+  await env.DB.prepare("UPDATE app_clients SET seen_at = ? WHERE id = ?").bind(now(), c.id).run();
+  return json({ ok: true, revoked: !!c.revoked, share: !!c.share });
+}
+async function appSync(request, env) {
+  const c = await appClientByToken(request, env);
+  if (!c) return json({ error: "auth" }, 401);
+  if (c.revoked) return json({ error: "revoked" }, 403);
+  const b = await body(request, 2 * 1024 * 1024);
+  if (!b) return json({ error: "invalid" }, 400);
+  const name = clean(b.name, 40), edition = b.edition === "women" || b.edition === "men" ? b.edition : null;
+  if (b.share && b.data) {
+    const data = JSON.stringify(b.data);
+    if (data.length > 2 * 1024 * 1024) return json({ error: "size" }, 400);
+    await env.DB.prepare("UPDATE app_clients SET share = 1, consent_at = COALESCE(?, consent_at, ?), name = ?, edition = ?, data = ?, synced_at = ?, seen_at = ? WHERE id = ?")
+      .bind(clean(b.consentAt, 40) || null, now(), name, edition, data, now(), now(), c.id).run();
+  } else {
+    // consent withdrawn (or never given): nothing is kept on Kenji's side
+    await env.DB.prepare("UPDATE app_clients SET share = 0, consent_at = NULL, data = NULL, synced_at = NULL, name = ?, edition = ?, seen_at = ? WHERE id = ?").bind(name, edition, now(), c.id).run();
+  }
+  return json({ ok: true });
+}
+async function appList(env) {
+  const rows = await env.DB.prepare("SELECT id, code, label, created_at, activated_at, revoked, share, consent_at, name, edition, synced_at, seen_at, length(data) AS size FROM app_clients ORDER BY created_at DESC LIMIT 500").all();
+  return json({ clients: rows.results || [] });
+}
+async function appCreate(request, env) {
+  const b = (await body(request)) || {};
+  const label = clean(b.label, 80);
+  let code;
+  for (let i = 0; i < 5; i++) {
+    code = "APP-" + rand(4) + "-" + rand(4);
+    const r = await env.DB.prepare("INSERT OR IGNORE INTO app_clients (code, label, created_at) VALUES (?, ?, ?)").bind(code, label || null, now()).run();
+    if (r.meta && r.meta.changes === 1) return json({ ok: true, code });
+  }
+  return json({ error: "server" }, 500);
+}
+async function appDetail(env, id) {
+  const c = await env.DB.prepare("SELECT * FROM app_clients WHERE id = ?").bind(id).first();
+  if (!c) return json({ error: "not_found" }, 404);
+  let data = null;
+  if (c.share && c.data) { try { data = JSON.parse(c.data); } catch (e) {} }
+  delete c.token; delete c.data;
+  return json({ client: c, data });
+}
+async function appAction(request, env, id) {
+  const b = (await body(request)) || {};
+  if (b.action === "revoke") await env.DB.prepare("UPDATE app_clients SET revoked = 1, data = NULL, share = 0 WHERE id = ?").bind(id).run();
+  else if (b.action === "restore") await env.DB.prepare("UPDATE app_clients SET revoked = 0 WHERE id = ?").bind(id).run();
+  else if (b.action === "delete") await env.DB.prepare("DELETE FROM app_clients WHERE id = ?").bind(id).run();
+  else if (b.action === "label") await env.DB.prepare("UPDATE app_clients SET label = ? WHERE id = ?").bind(clean(b.label, 80) || null, id).run();
+  else return json({ error: "invalid" }, 400);
+  return json({ ok: true });
+}
+
+/* ---------- INNÉ app: reminders (Web Push) ---------- */
+async function appPush(request, env) {
+  const c = await appClientByToken(request, env);
+  if (!c) return json({ error: "auth" }, 401);
+  if (c.revoked) return json({ error: "revoked" }, 403);
+  const b = await body(request, 8000);
+  if (!b) return json({ error: "invalid" }, 400);
+  const tz = clean(b.tz, 60) || "Europe/Paris";
+  const rem = { lang: b.lang === "en" ? "en" : "fr" };
+  for (const r of REMINDERS) {
+    const x = (b.rem || {})[r] || {};
+    rem[r] = { on: !!x.on, at: Math.max(0, Math.min(1439, Math.round(+x.at || 0))) };
+  }
+  let push = c.push;
+  if (b.sub === null) push = null;
+  else if (b.sub && typeof b.sub.endpoint === "string" && /^https:\/\//.test(b.sub.endpoint) && b.sub.keys && b.sub.keys.p256dh && b.sub.keys.auth)
+    push = JSON.stringify({ endpoint: b.sub.endpoint.slice(0, 1000), keys: { p256dh: clean(b.sub.keys.p256dh, 200), auth: clean(b.sub.keys.auth, 100) } });
+  // a reminder whose time has already passed today waits until tomorrow
+  const n = localNow(tz), sent = {};
+  try { Object.assign(sent, JSON.parse(c.rem_sent || "{}")); } catch (e) {}
+  for (const r of REMINDERS) if (rem[r].on && rem[r].at <= n.mins) sent[r] = n.date;
+  await env.DB.prepare("UPDATE app_clients SET push = ?, tz = ?, rem = ?, rem_sent = ? WHERE id = ?").bind(push, tz, JSON.stringify(rem), JSON.stringify(sent), c.id).run();
+  return json({ ok: true, push: !!push });
+}
+
+/* ---------- INNÉ app: meal estimate and "should I eat this?" (Workers AI) ---------- */
+const ASK_PER_DAY = 40;
+async function appAsk(request, env) {
+  const c = await appClientByToken(request, env);
+  if (!c) return json({ error: "auth" }, 401);
+  if (c.revoked) return json({ error: "revoked" }, 403);
+  const b = await body(request, 900000);
+  if (!b) return json({ error: "invalid" }, 400);
+  const mode = b.mode === "craving" ? "craving" : "meal";
+  const image = typeof b.image === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(b.image) ? b.image : null;
+  const text = clean(b.text, 300);
+  if (!image && !text) return json({ error: "empty" }, 400);
+  const today = new Date().toISOString().slice(0, 10);
+  const used = c.ask_day === today ? (c.ask_n || 0) : 0;
+  if (used >= ASK_PER_DAY) return json({ error: "limit" }, 429);
+  await env.DB.prepare("UPDATE app_clients SET ask_day = ?, ask_n = ? WHERE id = ?").bind(today, used + 1, c.id).run();
+  if (!env.AI) return json({ error: "ai" }, 503);
+
+  const lang = b.lang === "en" ? "English" : "French";
+  const goals = { energy: "more energy", fat: "lose fat", strength: "build strength and muscle", sleep: "sleep better", balance: "find balance" };
+  const goal = goals[b.goal] || "feel better";
+  const hour = clean(b.time, 5);
+  let sys, ask;
+  if (mode === "meal") {
+    sys = "You are a precise nutrition assistant. Estimate the nutrition of the food shown or described, for the portion as served. " +
+      "Reply with ONLY a JSON object, no other text: {\"name\": short dish name in " + lang + ", \"kcal\": integer, \"protein\": grams integer, \"carbs\": grams integer, \"fat\": grams integer}. " +
+      "If no food is visible, reply {\"name\":\"\",\"kcal\":0,\"protein\":0,\"carbs\":0,\"fat\":0}.";
+    ask = text ? "Description from the user: " + text : "Estimate this meal.";
+  } else {
+    sys = "You are INNÉ, a warm and simple wellness coach. INNÉ's philosophy: real, natural, whole foods; stable energy; good sleep; morning light; movement; no guilt. " +
+      "The user is tempted by the food shown or described. Their goal: " + goal + ". Local time: " + (hour || "unknown") + ". " +
+      "Decide honestly: \"go\" (good choice), \"moderate\" (fine in a small portion or occasionally) or \"skip\" (better not now). Candy, soda and ultra-processed snacks are usually \"skip\"; fruit, nuts, yogurt, dark chocolate in small amounts are often \"go\" or \"moderate\". " +
+      "Explain WHY in very simple words a teenager understands (for example the sugar spike then crash, hunger coming back fast, sleep). Be kind, never shaming. " +
+      "Reply in " + lang + " with ONLY a JSON object, no other text: {\"verdict\":\"go|moderate|skip\", \"title\": max 6 words, \"why\": 1 or 2 short sentences, \"swap\": one concrete better alternative, short}.";
+    ask = text ? "I'm tempted by: " + text : "I'm tempted by this. Is it a good idea?";
+  }
+  let out;
+  try { out = await aiRun(env, sys, ask, image); } catch (e) { return json({ error: "ai" }, 502); }
+  const r = parseJsonLoose(out);
+  if (!r) return json({ error: "ai" }, 502);
+  if (mode === "meal") {
+    const n = (v) => Math.max(0, Math.min(5000, Math.round(+v || 0)));
+    return json({ ok: true, name: clean(r.name, 60), kcal: n(r.kcal), protein: n(r.protein), carbs: n(r.carbs), fat: n(r.fat) });
+  }
+  const v = ["go", "moderate", "skip"].includes(r.verdict) ? r.verdict : "moderate";
+  return json({ ok: true, verdict: v, title: clean(r.title, 60), why: clean(r.why, 300), swap: clean(r.swap, 160) });
+}
+async function aiRun(env, sys, ask, image) {
+  const content = image ? [{ type: "text", text: ask }, { type: "image_url", image_url: { url: image } }] : ask;
+  try {
+    const r = await env.AI.run("@cf/meta/llama-4-scout-17b-16e-instruct", { messages: [{ role: "system", content: sys }, { role: "user", content }], max_tokens: 400, temperature: 0.2 });
+    return r && r.response != null ? r.response : r;
+  } catch (e) {
+    if (!image) throw e;
+    // fallback vision model (needs a one-time licence acceptance)
+    try { await env.AI.run("@cf/meta/llama-3.2-11b-vision-instruct", { prompt: "agree" }); } catch (_) {}
+    const r = await env.AI.run("@cf/meta/llama-3.2-11b-vision-instruct", { messages: [{ role: "system", content: sys }, { role: "user", content: ask }], image, max_tokens: 400 });
+    return r && r.response != null ? r.response : r;
+  }
+}
+function parseJsonLoose(x) {
+  if (x && typeof x === "object") return x;
+  const s = String(x || ""), a = s.indexOf("{"), z = s.lastIndexOf("}");
+  if (a < 0 || z <= a) return null;
+  try { return JSON.parse(s.slice(a, z + 1)); } catch (e) { return null; }
 }
