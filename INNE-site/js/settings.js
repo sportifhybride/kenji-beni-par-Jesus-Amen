@@ -10,7 +10,7 @@
    analytics          : called ONLY after the visitor accepts audience
                         measurement in the cookie banner.                      */
 window.INNE_CONFIG = {
-  contactEmail: "beharykenji@gmail.com",
+  contactEmail: "innekenji@gmail.com",
   paypal: "https://www.paypal.me/KenjiBehary",
   formEndpoint: "",
   newsletterEndpoint: "",
