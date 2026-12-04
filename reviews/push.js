@@ -61,18 +61,19 @@ export async function sendPush(env, sub, msg) {
 /* ---------- reminders ---------- */
 const TXT = {
   fr: {
-    morning: ["Bonjour ☀️", "Avant ton téléphone : un grand verre d'eau, puis quelques minutes de lumière dehors."],
-    water1: ["Hydratation 💧", "Pense à boire un verre d'eau. Note tes verres dans l'appli."],
-    water2: ["Hydratation 💧", "Encore un verre d'eau avant le soir ? Note-le dans l'appli."],
-    review: ["Il est temps de faire le bilan de ta journée 🌙", "Check-in, habitudes, repas : 2 minutes pour clôturer ta journée."],
+    morning: (n) => [`Bonjour${n ? " " + n : ""} ☀️`, "Lève-toi et va voir la lumière du soleil 10 minutes. Ne touche pas encore ton téléphone."],
+    water1: (n) => [`${n ? n + ", c" : "C"}'est l'heure de boire un verre d'eau 💧`, "Bois-le maintenant, puis note-le dans l'appli."],
+    water2: (n) => [`${n ? n + ", e" : "E"}ncore un verre d'eau 💧`, "Ton corps en a besoin avant le soir. Note-le dans l'appli."],
+    review: (n, h) => [`Il est ${h}${n ? ", " + n : ""} 🌙`, "Coche les habitudes que tu as faites aujourd'hui."],
   },
   en: {
-    morning: ["Good morning ☀️", "Before your phone: a big glass of water, then a few minutes of daylight outside."],
-    water1: ["Hydration 💧", "Time for a glass of water. Log your glasses in the app."],
-    water2: ["Hydration 💧", "One more glass of water before the evening? Log it in the app."],
-    review: ["Time to review your day 🌙", "Check-in, habits, meals: 2 minutes to close your day."],
+    morning: (n) => [`Good morning${n ? " " + n : ""} ☀️`, "Get up and go see the sunlight for 10 minutes. Don't touch your phone yet."],
+    water1: (n) => [`${n ? n + ", t" : "T"}ime for a glass of water 💧`, "Drink it now, then log it in the app."],
+    water2: (n) => [`${n ? n + ", o" : "O"}ne more glass of water 💧`, "Your body needs it before the evening. Log it in the app."],
+    review: (n, h) => [`It's ${h}${n ? ", " + n : ""} 🌙`, "Tick the habits you completed today."],
   },
 };
+const hourLabel = (m, lang) => { const h = Math.floor(m / 60), mm = m % 60; return lang === "en" ? `${h}:${String(mm).padStart(2, "0")}` : `${h} h${mm ? String(mm).padStart(2, "0") : ""}`; };
 export const REMINDERS = ["morning", "water1", "water2", "review"];
 
 export function localNow(tz) {
@@ -84,7 +85,7 @@ export function localNow(tz) {
 }
 
 export async function runReminders(env) {
-  const rows = await env.DB.prepare("SELECT id, push, tz, rem, rem_sent FROM app_clients WHERE push IS NOT NULL AND revoked = 0").all();
+  const rows = await env.DB.prepare("SELECT id, name, push, tz, rem, rem_sent FROM app_clients WHERE push IS NOT NULL AND revoked = 0").all();
   for (const c of rows.results || []) {
     let sub, rem, sent;
     try { sub = JSON.parse(c.push); rem = JSON.parse(c.rem || "{}"); sent = JSON.parse(c.rem_sent || "{}"); } catch (e) { continue; }
@@ -96,7 +97,9 @@ export async function runReminders(env) {
       if (!(now.mins >= T && now.mins - T < 45) || sent[r] === now.date) continue;
       sent[r] = now.date; changed = true;
       try {
-        const st = await sendPush(env, sub, { title: TXT[lang][r][0], body: TXT[lang][r][1], tag: "inne-" + r, url: "/app/" });
+        const name = String(rem.name || c.name || "").trim().slice(0, 30);
+        const [title, text] = TXT[lang][r](name, hourLabel(T, lang));
+        const st = await sendPush(env, sub, { title, body: text, tag: "inne-" + r, url: "/app/?r=" + r });
         if (st === 404 || st === 410) { gone = true; break; }
       } catch (e) { /* try again next day */ }
     }

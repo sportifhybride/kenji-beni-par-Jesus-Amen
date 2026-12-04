@@ -11,7 +11,8 @@
   "ai": { "binding": "AI" },
   "triggers": { "crons": ["*/5 * * * *"] },
   "r2_buckets": [
-    { "binding": "GUIDES", "bucket_name": "inne-guides" }
+    { "binding": "GUIDES", "bucket_name": "inne-guides" },
+    { "binding": "PHOTOS", "bucket_name": "inne-app-photos" }
   ],
   "d1_databases": [
     {

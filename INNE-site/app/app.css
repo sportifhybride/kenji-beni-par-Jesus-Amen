@@ -281,3 +281,27 @@ small.macro{color:var(--gold);display:block}
 .rem-row.off output{color:var(--muted)}
 .rem-row input[type=range]{width:100%;margin:12px 0 2px;accent-color:#dcc27c;height:28px}
 .hint{background:rgba(220,194,124,.1);border:1px solid rgba(220,194,124,.25);border-radius:12px;padding:10px 12px;color:var(--ivory);line-height:1.45}
+
+/* steps */
+.steps-row{display:grid;grid-template-columns:120px 1fr;gap:12px;align-items:center;margin-top:12px}
+.steps-row .input{padding:10px 12px;text-align:center;font-size:16px}
+.steps-bar{height:10px;border-radius:99px;background:rgba(245,240,229,.1);overflow:hidden}
+.steps-bar i{display:block;height:100%;background:linear-gradient(90deg,#b08d43,#dcc27c);border-radius:99px}
+/* what to do instead */
+.alt ul{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.alt li{background:var(--card-2);border-radius:12px;padding:11px 12px 11px 34px;position:relative;line-height:1.45;font-size:14px}
+.alt li:before{content:"";position:absolute;left:13px;top:17px;width:8px;height:8px;border-radius:50%;background:var(--gold)}
+/* guides */
+details.guide summary{list-style:none;display:flex;justify-content:space-between;align-items:center;cursor:pointer;gap:10px}
+details.guide summary::-webkit-details-marker{display:none}
+details.guide summary h2{margin:0;font-size:19px}
+details.guide summary svg{width:18px;height:18px;stroke:var(--muted);fill:none;stroke-width:1.8;transition:transform .2s;flex:none}
+details.guide[open] summary svg{transform:rotate(90deg)}
+details.guide ol{margin:12px 0 0;padding-left:20px;display:grid;gap:8px;font-size:14px;line-height:1.5}
+details.guide b{color:var(--gold);font-weight:600}
+/* voice overlay */
+.voice-card{position:fixed;inset:0;z-index:60;background:rgba(8,15,10,.72);display:grid;place-items:center;padding:24px;backdrop-filter:blur(4px)}
+.vc-in{background:var(--card);border:1px solid rgba(220,194,124,.4);border-radius:22px;padding:24px 20px 18px;max-width:380px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.vc-ic{display:inline-grid;place-items:center;width:58px;height:58px;border-radius:50%;background:rgba(220,194,124,.16);animation:pulse 1.6s ease-in-out infinite}
+.vc-ic svg{width:28px;height:28px;stroke:var(--gold);fill:none;stroke-width:1.6}
+.vc-in p{font-family:var(--serif);font-size:22px;line-height:1.35;margin:16px 0 18px}

@@ -44,6 +44,8 @@ async function route(request, env, url) {
   if (p === "/api/app/push-key" && m === "GET") return json({ key: (await vapidKeys(env)).pub });
   if (p === "/api/app/push" && m === "POST") return appPush(request, env);
   if (p === "/api/app/ask" && m === "POST") return appAsk(request, env);
+  if (p === "/api/app/photo" && m === "POST") return appPhoto(request, env);
+  if (p === "/api/app/photo/delete" && m === "POST") return appPhotoDelete(request, env);
   if (p.startsWith("/api/admin/")) {
     const auth = await checkAdmin(request, env);
     if (auth) return auth;
@@ -61,6 +63,8 @@ async function route(request, env, url) {
     const am = p.match(/^\/api\/admin\/app\/(\d+)$/);
     if (am && m === "GET") return appDetail(env, Number(am[1]));
     if (am && m === "POST") return appAction(request, env, Number(am[1]));
+    const pm = p.match(/^\/api\/admin\/app\/(\d+)\/photo\/(m_[a-z0-9]{4,24})$/);
+    if (pm && m === "GET") return adminPhoto(env, Number(pm[1]), pm[2]);
     const gm = p.match(/^\/api\/admin\/guides\/(women|men)$/);
     if (gm && m === "PUT") return guideUpload(request, env, gm[1]);
     if (gm && m === "GET") return guideDownload(env, gm[1]);
@@ -294,7 +298,8 @@ async function appSync(request, env) {
     await env.DB.prepare("UPDATE app_clients SET share = 1, consent_at = COALESCE(?, consent_at, ?), name = ?, edition = ?, data = ?, synced_at = ?, seen_at = ? WHERE id = ?")
       .bind(clean(b.consentAt, 40) || null, now(), name, edition, data, now(), now(), c.id).run();
   } else {
-    // consent withdrawn (or never given): nothing is kept on Kenji's side
+    // consent withdrawn (or never given): nothing is kept on Kenji's side, photos included
+    if (c.share) await wipePhotos(env, c.id);
     await env.DB.prepare("UPDATE app_clients SET share = 0, consent_at = NULL, data = NULL, synced_at = NULL, name = ?, edition = ?, seen_at = ? WHERE id = ?").bind(name, edition, now(), c.id).run();
   }
   return json({ ok: true });
@@ -324,6 +329,7 @@ async function appDetail(env, id) {
 }
 async function appAction(request, env, id) {
   const b = (await body(request)) || {};
+  if (b.action === "revoke" || b.action === "delete") await wipePhotos(env, id);
   if (b.action === "revoke") await env.DB.prepare("UPDATE app_clients SET revoked = 1, data = NULL, share = 0 WHERE id = ?").bind(id).run();
   else if (b.action === "restore") await env.DB.prepare("UPDATE app_clients SET revoked = 0 WHERE id = ?").bind(id).run();
   else if (b.action === "delete") await env.DB.prepare("DELETE FROM app_clients WHERE id = ?").bind(id).run();
@@ -340,7 +346,7 @@ async function appPush(request, env) {
   const b = await body(request, 8000);
   if (!b) return json({ error: "invalid" }, 400);
   const tz = clean(b.tz, 60) || "Europe/Paris";
-  const rem = { lang: b.lang === "en" ? "en" : "fr" };
+  const rem = { lang: b.lang === "en" ? "en" : "fr", name: clean(b.name, 30) };
   for (const r of REMINDERS) {
     const x = (b.rem || {})[r] || {};
     rem[r] = { on: !!x.on, at: Math.max(0, Math.min(1439, Math.round(+x.at || 0))) };
@@ -422,4 +428,46 @@ function parseJsonLoose(x) {
   const s = String(x || ""), a = s.indexOf("{"), z = s.lastIndexOf("}");
   if (a < 0 || z <= a) return null;
   try { return JSON.parse(s.slice(a, z + 1)); } catch (e) { return null; }
+}
+
+/* ---------- INNÉ app: meal photos shared with Kenji (R2 binding PHOTOS, only with consent) ---------- */
+const PHOTO_ID = /^m_[a-z0-9]{4,24}$/;
+async function appPhoto(request, env) {
+  const c = await appClientByToken(request, env);
+  if (!c) return json({ error: "auth" }, 401);
+  if (c.revoked) return json({ error: "revoked" }, 403);
+  if (!c.share) return json({ error: "consent" }, 403);
+  const b = await body(request, 700000);
+  if (!b || !PHOTO_ID.test(String(b.id || "")) || typeof b.data !== "string") return json({ error: "invalid" }, 400);
+  const mt = b.data.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
+  if (!mt) return json({ error: "invalid" }, 400);
+  const bytes = Uint8Array.from(atob(mt[1]), (x) => x.charCodeAt(0));
+  if (bytes.length > 500000) return json({ error: "size" }, 400);
+  if (!env.PHOTOS) return json({ error: "storage" }, 503);
+  await env.PHOTOS.put(`c${c.id}/${b.id}.jpg`, bytes, { httpMetadata: { contentType: "image/jpeg" } });
+  return json({ ok: true });
+}
+async function appPhotoDelete(request, env) {
+  const c = await appClientByToken(request, env);
+  if (!c) return json({ error: "auth" }, 401);
+  const b = await body(request);
+  if (!b || !PHOTO_ID.test(String(b.id || ""))) return json({ error: "invalid" }, 400);
+  if (env.PHOTOS) await env.PHOTOS.delete(`c${c.id}/${b.id}.jpg`);
+  return json({ ok: true });
+}
+async function adminPhoto(env, id, pid) {
+  const c = await env.DB.prepare("SELECT share, revoked FROM app_clients WHERE id = ?").bind(id).first();
+  if (!c || !c.share || c.revoked || !env.PHOTOS) return json({ error: "not_found" }, 404);
+  const o = await env.PHOTOS.get(`c${id}/${pid}.jpg`);
+  if (!o) return json({ error: "not_found" }, 404);
+  return new Response(o.body, { headers: { "content-type": "image/jpeg", "cache-control": "private, no-store" } });
+}
+async function wipePhotos(env, id) {
+  if (!env.PHOTOS) return;
+  let cursor;
+  do {
+    const l = await env.PHOTOS.list({ prefix: `c${id}/`, cursor });
+    if (l.objects.length) await env.PHOTOS.delete(l.objects.map((o) => o.key));
+    cursor = l.truncated ? l.cursor : undefined;
+  } while (cursor);
 }

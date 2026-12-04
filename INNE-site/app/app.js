@@ -148,8 +148,8 @@
     Object.keys(S.days).forEach(function (k) {
       var d = S.days[k];
       days[k] = { h: d.h, w: d.w, e: d.e, m: d.m, sq: d.sq, bed: d.bed, wake: d.wake,
-        meals: (d.meals || []).map(function (x) { return { type: x.type, tags: x.tags, note: x.note, t: x.t, name: x.name, kcal: x.kcal, p: x.p, c: x.c, f: x.f }; }),
-        tr: d.tr || [], cr: d.cr || [] };
+        meals: (d.meals || []).map(function (x) { return { type: x.type, tags: x.tags, note: x.note, t: x.t, name: x.name, kcal: x.kcal, p: x.p, c: x.c, f: x.f, photo: x.photo }; }),
+        tr: d.tr || [], cr: d.cr || [], st: d.st || 0 };
     });
     var p = S.profile;
     return { profile: { name: p.name, edition: p.edition, goal: p.goal, wake: p.wake, bed: p.bed, water: p.water }, days: days, metrics: S.metrics, cycle: S.cycle, weekly: S.weekly, read: S.read };
@@ -163,8 +163,32 @@
       .then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
       .then(function (res) {
         if (res.s === 403 && res.j.error === "revoked") { S.auth.revoked = true; save(true); render(); return; }
-        if (res.j.ok) { S.lastSync = new Date().toISOString(); syncState = ""; save(true); }
+        if (res.j.ok) { S.lastSync = new Date().toISOString(); syncState = ""; save(true); if (S.share) uploadPhotos(); }
       }).catch(function () { syncState = "pending"; });
+  }
+
+  /* meal photos go to Kenji only while sharing is on */
+  var upBusy = false;
+  function uploadPhotos() {
+    if (upBusy || !S.share || !S.auth) return;
+    S.up = S.up || {};
+    var ids = [];
+    Object.keys(S.days).forEach(function (k) { (S.days[k].meals || []).forEach(function (m) { if (m.photo && !S.up[m.photo]) ids.push(m.photo); }); });
+    if (!ids.length) return;
+    upBusy = true;
+    var next = function () {
+      var id = ids.shift(); if (!id || !S.share) { upBusy = false; return; }
+      pGet(id).then(function (ph) { return ph ? small(ph.data, 900) : null; }).then(function (data) {
+        if (!data) { S.up[id] = 1; return; }
+        return fetch("/api/app/photo", { method: "POST", headers: { "content-type": "application/json", "x-app-token": S.auth.token }, body: JSON.stringify({ id: id, data: data }) })
+          .then(function (r) { if (r.ok) S.up[id] = 1; });
+      }).then(function () { save(true); next(); }).catch(function () { upBusy = false; });
+    };
+    next();
+  }
+  function forgetPhoto(id) {
+    if (!id) return; if (S.up) delete S.up[id];
+    if (S.share && S.auth) fetch("/api/app/photo/delete", { method: "POST", headers: { "content-type": "application/json", "x-app-token": S.auth.token }, body: JSON.stringify({ id: id }) }).catch(function () {});
   }
 
   /* ---------- screens ---------- */
@@ -312,6 +336,8 @@
     var target = p.water || 8, gl = "";
     for (var i = 0; i < target; i++) gl += '<i class="' + (i < d.w ? "on" : "") + '"></i>';
     html += '<section class="card"><div class="row between"><h2 style="margin:0">' + t("water") + '</h2><span class="small muted">' + d.w + " / " + target + " " + t("glass") + '</span></div><div class="water" style="margin-top:12px"><button class="round" data-water="-1" aria-label="-1">−</button><div class="glasses">' + gl + '</div><button class="round" data-water="1" aria-label="+1">+</button></div></section>';
+    html += '<section class="card"><div class="row between"><h2 style="margin:0">' + t("steps_t") + '</h2><span class="small muted">' + t("steps_goal") + '</span></div><div class="steps-row"><input type="number" inputmode="numeric" min="0" max="100000" class="input" id="steps" placeholder="' + t("steps_ph") + '" value="' + (d.st || "") + '"><div class="steps-bar"><i style="width:' + Math.min(100, Math.round((d.st || 0) / 70)) + '%"></i></div></div><p class="small muted" style="margin:8px 0 0">' + t("steps_hint") + "</p></section>";
+    html += altCard(d, p);
     var nt = nutTotals(d);
     if (nt.kcal) html += '<section class="card"><div class="row between"><h2 style="margin:0">' + t("nut_t") + '</h2><span class="small muted">' + t("nut_today") + "</span></div>" + nutRow(nt) + "</section>";
     html += '<button type="button" class="card crave-card" data-crave><span class="ic">' + ic("apple") + "</span><span><b>" + t("crave_t") + "</b><small>" + t("crave_s") + '</small></span><span class="go">' + ic("chev") + "</span></button>";
@@ -334,8 +360,22 @@
     });
     el.querySelectorAll("[data-add]").forEach(function (b) { b.addEventListener("click", function () { openAdd(b.dataset.add, function () { viewToday(el); }); }); });
     var cs = el.querySelector('[data-act="cycle-start"]'); if (cs) cs.addEventListener("click", function () { addPeriod(dkey()); viewToday(el); });
+    var stI = el.querySelector("#steps");
+    stI.addEventListener("change", function () { var v = Math.max(0, Math.min(100000, Math.round(+stI.value || 0))); d.st = v; if (v >= 7000) d.h.move = 1; save(); viewToday(el); });
     el.querySelector("[data-crave]").addEventListener("click", function () { craveSheet(function () { viewToday(el); }); });
     var av = el.querySelector("[data-tab-go]"); if (av) av.addEventListener("click", function () { S.tab = "me"; save(true); render(); });
+  }
+  function tpl(s, o) { return String(s).replace(/\{(\w+)\}/g, function (_, k) { return o[k] != null ? o[k] : ""; }); }
+  function altCard(d, p) {
+    var h = new Date().getHours(), out = [], target = p.water || 8;
+    if (!d.h.move) out.push(d.st ? tpl(t("alt_walk_n"), { n: d.st.toLocaleString(LANG === "fr" ? "fr-FR" : "en-GB") }) : t("alt_walk"));
+    if (!d.h.light && h < 12) out.push(t("alt_light"));
+    if (d.w < target) out.push(tpl(t("alt_water"), { n: d.w, t: target }));
+    if (!d.h.nature) out.push(t("alt_nature"));
+    if (!d.h.train) out.push(t("alt_train"));
+    if (!d.h.screens && h >= 20) out.unshift(t("alt_screens"));
+    var list = out.slice(0, 3);
+    return '<section class="card alt"><h2>' + t("alt_t") + "</h2>" + (list.length ? '<p class="small muted" style="margin:-6px 0 10px">' + t("alt_s") + "</p><ul>" + list.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" : '<p class="small muted" style="margin:0">' + t("alt_done") + "</p>") + "</section>";
   }
   function addPeriod(k) { if (S.cycle.starts.indexOf(k) < 0) S.cycle.starts.push(k); S.cycle.starts.sort(); save(); toast(t("saved")); }
 
@@ -498,7 +538,7 @@
       body.querySelectorAll("[data-del]").forEach(function (b) {
         b.addEventListener("click", function () {
           var a = b.dataset.del.split("|"), arr = S.days[a[0]][field], it = arr[+a[1]];
-          if (it && it.photo) pDel(it.photo); arr.splice(+a[1], 1); save(); viewLog(el);
+          if (it && it.photo) { pDel(it.photo); forgetPhoto(it.photo); } arr.splice(+a[1], 1); save(); viewLog(el);
         });
       });
     } else if (cur === "measures") {
@@ -657,7 +697,9 @@
     var last = S.lastSync ? new Date(S.lastSync).toLocaleString(LANG === "fr" ? "fr-FR" : "en-GB", { dateStyle: "short", timeStyle: "short" }) : t("me_never");
     el.innerHTML = '<header class="top"><div><h1>' + esc(p.name) + '</h1><div class="sub" style="text-transform:none">' + t("ed_" + p.edition) + " · " + t("g_" + p.goal) + '</div></div><span class="avatar">' + esc((p.name || "?").charAt(0).toUpperCase()) + "</span></header>" +
       '<section class="card"><h2>' + t("me_share") + '</h2><div class="toggle" style="margin:0;border:0;padding:0;background:none"><div><b>' + t("share_label") + "</b><small>" + t("share_desc") + '</small></div><label class="switch"><input type="checkbox" id="share"' + (S.share ? " checked" : "") + '><i></i></label></div><p class="small muted" style="margin:10px 0 0"><span class="status-dot ' + (S.share ? "on" : "") + '"></span>' + t(S.share ? "sync_on" : "sync_off") + (S.share ? " · " + t("me_last_sync") + " : " + last : "") + (syncState ? " · " + t("sync_err") : "") + "</p></section>" +
+      '<section class="card"><h2>' + t("voice_t") + '</h2><div class="toggle" style="margin:0;border:0;padding:0;background:none"><div><b>' + t("voice_label") + "</b><small>" + t("voice_desc") + '</small></div><label class="switch"><input type="checkbox" id="voice"' + (S.voice ? " checked" : "") + '><i></i></label></div>' + (S.voice ? '<button class="btn btn-ghost" id="voice-test" style="margin-top:12px">' + t("voice_test") + "</button>" : "") + "</section>" +
       remCard() +
+      guideCard("g_alarm") + guideCard("g_screen") +
       '<section class="card"><h2>' + t("me_profile") + '</h2><label class="field"><span>' + t("ob1_p") + '</span><input class="input" id="p-name" maxlength="30" value="' + esc(p.name) + '"></label><div class="field" style="margin-top:10px"><span>' + t("ob2_t") + "</span>" + chips("ed", [["women", t("ed_women")], ["men", t("ed_men")]], p.edition) + '</div><div class="field" style="margin-top:10px"><span>' + t("ob3_t") + "</span>" + chips("goal", ["energy", "fat", "strength", "sleep", "balance"].map(function (g) { return [g, t("g_" + g)]; }), p.goal) + '</div><div class="grid2" style="margin-top:10px"><label class="field"><span>' + t("wake") + '</span><input type="time" id="p-wake" value="' + (p.wake || "07:00") + '"></label><label class="field"><span>' + t("bed") + '</span><input type="time" id="p-bed" value="' + (p.bed || "23:00") + '"></label></div><label class="field" style="margin-top:10px"><span>' + t("water_t") + " (" + t("glasses") + ')</span><input type="number" id="p-water" min="4" max="16" value="' + (p.water || 8) + '"></label><div class="field" style="margin-top:10px"><span>' + t("me_lang") + "</span>" + chips("lang", [["fr", "Français"], ["en", "English"]], LANG) + '</div><button class="btn btn-gold" id="p-save" style="margin-top:14px">' + t("save") + "</button></section>" +
       '<section class="card list-links"><a href="https://wa.me/33613796962" target="_blank" rel="noopener"><span>' + t("me_contact") + " · WhatsApp FR</span>" + ic("wa") + '</a><a href="https://wa.me/12405360842" target="_blank" rel="noopener"><span>' + t("me_contact") + " · WhatsApp US</span>" + ic("wa") + '</a><a href="mailto:innekenji@gmail.com"><span>' + t("me_contact") + " · innekenji@gmail.com</span>" + ic("mail") + "</a></section>" +
       '<section class="card"><h2>' + t("me_install") + '</h2><p class="small muted" style="margin:0">' + t("me_install_d") + "</p></section>" +
@@ -665,8 +707,10 @@
       '<p class="small muted" style="text-align:center;margin:18px 0 0">' + t("me_disclaimer") + "<br>INNÉ · " + esc((S.auth && S.auth.code) || "") + "</p>";
     bindChips(el);
     bindRem(el, function () { viewMe(el); });
+    el.querySelector("#voice").addEventListener("change", function (e) { S.voice = e.target.checked; save(true); if (S.voice) say("test"); viewMe(el); });
+    var vt = el.querySelector("#voice-test"); if (vt) vt.addEventListener("click", function () { say("test"); });
     el.querySelector("#share").addEventListener("change", function (e) {
-      S.share = e.target.checked; S.consentAt = S.share ? new Date().toISOString() : null; save(true);
+      S.share = e.target.checked; S.consentAt = S.share ? new Date().toISOString() : null; if (!S.share) S.up = {}; save(true);
       sync().then(function () { viewMe(el); }); viewMe(el);
     });
     el.querySelector("#p-save").addEventListener("click", function () {
@@ -699,6 +743,63 @@
     });
   }
 
+  function guideCard(key) {
+    var nm = esc(S.profile.name || "");
+    return '<details class="card guide"><summary><h2>' + t(key + "_t") + "</h2>" + ic("chev") + "</summary><ol>" + t(key).map(function (x) { return "<li>" + x.replace("{name}", nm) + "</li>"; }).join("") + "</ol></details>";
+  }
+
+  /* ---------- voice coach (phone's built-in voice; Kenji's recordings in voice/<r>.mp3 take over when present) ---------- */
+  function voiceText(r) {
+    var p = S.profile, d = day(dkey()), R = remState(), at = R[r] ? R[r].at : new Date().getHours() * 60;
+    var hh = Math.floor(at / 60), mm = at % 60, hl = LANG === "fr" ? hh + " heures" + (mm ? " " + mm : "") : hh + (mm ? ":" + String(mm).padStart(2, "0") : " o'clock");
+    return tpl(t("vm_" + r), { name: p.name || "", w: d.w || 0, t: p.water || 8, h: hl }).replace(/^\s*[,.]\s*/, "").replace(/ ,/g, ",");
+  }
+  function pickVoice() {
+    if (!("speechSynthesis" in window)) return null;
+    var vs = speechSynthesis.getVoices(), lg = LANG === "fr" ? "fr" : "en";
+    var mine = vs.filter(function (v) { return (v.lang || "").toLowerCase().indexOf(lg) === 0; });
+    var pref = /Amélie|Amelie|Audrey|Aurélie|Thomas|Marie|Google français|Denise|Samantha|Daniel|Google UK|Google US/i;
+    return mine.filter(function (v) { return pref.test(v.name); })[0] || mine.filter(function (v) { return /fr-FR|en-GB|en-US/i.test(v.lang); })[0] || mine[0] || null;
+  }
+  function speakTTS(text) {
+    if (!("speechSynthesis" in window)) { toast(t("voice_none")); return; }
+    try {
+      speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text), v = pickVoice();
+      if (v) u.voice = v; u.lang = v ? v.lang : (LANG === "fr" ? "fr-FR" : "en-GB"); u.rate = 0.95; u.pitch = 1;
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  function speak(r, text) {
+    // a recording by Kenji (voice/<r>.mp3) is used first when it exists
+    var a = new Audio("voice/" + r + ".mp3");
+    a.addEventListener("error", function () { speakTTS(text); }, { once: true });
+    var pr = a.play(); if (pr && pr.catch) pr.catch(function (e) { if (e && e.name === "NotAllowedError") return; speakTTS(text); });
+  }
+  function say(r) {
+    var text = voiceText(r);
+    var old = document.querySelector(".voice-card"); if (old) old.remove();
+    var box = document.createElement("div"); box.className = "voice-card"; box.setAttribute("role", "dialog");
+    box.innerHTML = '<div class="vc-in"><span class="vc-ic">' + ic("bell") + '</span><p>' + esc(text) + '</p><div class="fab-row"><button class="btn btn-ghost" data-v="again">' + t("voice_listen") + '</button><button class="btn btn-gold" data-v="ok">' + t("voice_ok") + "</button></div></div>";
+    document.body.appendChild(box);
+    box.querySelector('[data-v="again"]').addEventListener("click", function () { speak(r, text); });
+    box.querySelector('[data-v="ok"]').addEventListener("click", function () { try { speechSynthesis.cancel(); } catch (e) {} box.remove(); });
+    speak(r, text);
+  }
+  function dueVoice() {
+    var q = (location.search.match(/[?&]r=(morning|water1|water2|review)/) || [])[1];
+    if (q && history.replaceState) history.replaceState(null, "", location.pathname);
+    if (!S.voice || !S.profile.done) return;
+    var R = remState(), now = new Date(), mins = now.getHours() * 60 + now.getMinutes(), today = dkey();
+    S.spoken = S.spoken || {};
+    var r = q;
+    if (!r) REMS.forEach(function (x) { if (R[x] && R[x].on !== false && mins >= R[x].at && mins - R[x].at < 240 && S.spoken[x] !== today) r = x; });
+    if (!r || (!q && S.spoken[r] === today)) return;
+    S.spoken[r] = today; save(true);
+    if ("speechSynthesis" in window && speechSynthesis.getVoices().length === 0) speechSynthesis.onvoiceschanged = function () { speechSynthesis.onvoiceschanged = null; };
+    setTimeout(function () { say(r); }, 400);
+  }
+
   /* ---------- reminders (Web Push) ---------- */
   var REMS = ["morning", "water1", "water2", "review"];
   function hm(m) { return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
@@ -728,7 +829,7 @@
   var remTimer = null;
   function remSave(sub) {
     if (!S.auth) return Promise.resolve();
-    var R = remState(), body = { tz: (Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Paris"), lang: LANG, rem: {} };
+    var R = remState(), body = { tz: (Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Paris"), lang: LANG, name: S.profile.name || "", rem: {} };
     REMS.forEach(function (r) { body.rem[r] = R.on ? R[r] : { on: false, at: R[r].at }; });
     if (sub !== undefined) body.sub = sub;
     return fetch("/api/app/push", { method: "POST", headers: { "content-type": "application/json", "x-app-token": S.auth.token }, body: JSON.stringify(body) }).then(function (r) { if (!r.ok) throw 0; return r.json(); });
@@ -772,6 +873,7 @@
 
   /* ---------- start ---------- */
   render();
+  if (S.auth && !S.auth.revoked) dueVoice();
   if (S.auth && !S.auth.revoked) {
     fetch("/api/app/status", { headers: { "x-app-token": S.auth.token } }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.revoked) { S.auth.revoked = true; save(true); render(); } else if (S.profile.done) sync();

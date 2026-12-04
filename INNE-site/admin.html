@@ -59,6 +59,13 @@
   .chart circle{fill:#5f7236}
   .chart text{font:11px sans-serif;fill:#4a5540}
   @media (max-width:640px){.kpis{grid-template-columns:1fr 1fr}}
+  .meal-day{font-weight:600;margin:16px 0 8px}
+  .meals{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+  .meal{background:var(--ivory);border-radius:10px;overflow:hidden;color:var(--ink)}
+  .meal .ph{aspect-ratio:4/3;background:rgba(48,61,37,.12);display:grid;place-items:center;font-size:12px;opacity:.9}
+  .meal .ph img{width:100%;height:100%;object-fit:cover;cursor:zoom-in;display:block}
+  .meal .mi{padding:10px 12px;display:grid;gap:3px;font-size:13px}
+  .meal .mi b{font-size:15px}.meal .kc{color:#7a5a17;font-weight:600}.meal .nt{font-style:italic;opacity:.8}
   .guide-row{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:14px 0;border-top:1px solid rgba(48,61,37,.15)}
   .guide-row label.btn{margin:0;display:inline-flex;letter-spacing:.12em;text-transform:uppercase;font-size:11px;cursor:pointer}
   @media (max-width:640px){.guide-row{grid-template-columns:1fr 1fr}.guide-row>div{grid-column:1/-1}}
@@ -301,7 +308,8 @@
   }
 
   /* ---------- app users ---------- */
-  var HAB = ["light","water","move","train","nourish","nature","screens","sleep"];
+  var HAB = ["wake","light","water","move","train","nourish","nature","screens","sleep"];
+  var MT = { breakfast: "Petit-déjeuner", lunch: "Déjeuner", dinner: "Dîner", snack: "Snack" }, TAGS = { protein: "Protéines", veg: "Légumes / fruits", whole: "Aliments bruts", mindful: "Mangé au calme" }, VERD = { go: "Bonne idée", moderate: "Avec modération", skip: "Plutôt non" };
   var HABN = {light:"Lumière du matin",water:"Hydratation",move:"Bouger",train:"Entraînement",nourish:"Repas vrais",nature:"Nature",screens:"Écrans coupés",sleep:"Coucher à l'heure"};
   var GOALS = {energy:"Plus d'énergie",fat:"Perdre du gras",strength:"Gagner en force",sleep:"Mieux dormir",balance:"Se sentir mieux"};
   function dk(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
@@ -356,19 +364,45 @@
       last7.forEach(function (k) { var x = days[k]; if (!x) return; hab += HAB.filter(function(h){return x.h && x.h[h];}).length; var s = sleepH(x); if (s) sl.push(s); if (x.e) en.push(x.e); trn += (x.tr||[]).length; });
       var avg = function (a) { return a.length ? String(Math.round(a.reduce(function(s,v){return s+v;},0)/a.length*10)/10).replace(".",",") : "–"; };
       var k = el("div", "kpis");
-      [[Math.round(hab/56*100)+" %","Habitudes (7 j)"],[avg(sl)+" h","Sommeil moyen"],[avg(en)+" /5","Énergie moyenne"],[String(trn),"Séances (7 j)"]].forEach(function(a){ var x = el("div"); x.appendChild(el("b","",a[0])); x.appendChild(el("span","",a[1])); k.appendChild(x); });
+      [[Math.round(hab/(7*HAB.length)*100)+" %","Habitudes (7 j)"],[avg(sl)+" h","Sommeil moyen"],[avg(en)+" /5","Énergie moyenne"],[String(trn),"Séances (7 j)"]].forEach(function(a){ var x = el("div"); x.appendChild(el("b","",a[0])); x.appendChild(el("span","",a[1])); k.appendChild(x); });
       box.appendChild(k);
       var tb = el("table", "days"), hr = el("tr");
-      ["Jour","Sommeil","Énergie","Humeur","Habitudes","Eau","Séances","Repas"].forEach(function(h){ hr.appendChild(el("th","",h)); }); tb.appendChild(hr);
+      ["Jour","Sommeil","Énergie","Humeur","Habitudes","Eau","Pas","Séances","Repas","Kcal"].forEach(function(h){ hr.appendChild(el("th","",h)); }); tb.appendChild(hr);
       last14.slice().reverse().forEach(function (k) {
         var x = days[k], tr = el("tr"); var dd = new Date(k + "T12:00:00");
         tr.appendChild(el("td","",dd.toLocaleDateString("fr-FR",{weekday:"short",day:"numeric",month:"short"})));
-        if (!x) { for (var j=0;j<7;j++) tr.appendChild(el("td","","·")); tb.appendChild(tr); return; }
+        if (!x) { for (var j=0;j<9;j++) tr.appendChild(el("td","","·")); tb.appendChild(tr); return; }
         var s = sleepH(x);
-        [s ? String(s).replace(".",",")+" h" : "–", x.e || "–", x.m || "–", HAB.filter(function(h){return x.h && x.h[h];}).length + "/8", x.w || 0, (x.tr||[]).map(function(t){return t.min+" min";}).join(", ") || "–", (x.meals||[]).length].forEach(function(v){ tr.appendChild(el("td","",String(v))); });
+        [s ? String(s).replace(".",",")+" h" : "–", x.e || "–", x.m || "–", HAB.filter(function(h){return x.h && x.h[h];}).length + "/" + HAB.length, x.w || 0, x.st ? Number(x.st).toLocaleString("fr-FR") : "–", (x.tr||[]).map(function(t){return t.min+" min";}).join(", ") || "–", (x.meals||[]).length, (x.meals||[]).reduce(function(a,m){return a+(+m.kcal||0);},0) || "–"].forEach(function(v){ tr.appendChild(el("td","",String(v))); });
         tb.appendChild(tr);
       });
       var wrap = el("div"); wrap.style.overflowX = "auto"; wrap.appendChild(tb); box.appendChild(wrap);
+      // meals with photos and composition
+      var mealDays = last14.slice().reverse().filter(function(k){ return days[k] && (days[k].meals||[]).length; });
+      if (mealDays.length) {
+        box.appendChild(el("h2","", "Ses repas (14 jours)"));
+        mealDays.forEach(function (k) {
+          var x = days[k], dd = new Date(k + "T12:00:00"), tot = { k:0,p:0,c:0,f:0 };
+          x.meals.forEach(function(m){ tot.k += +m.kcal||0; tot.p += +m.p||0; tot.c += +m.c||0; tot.f += +m.f||0; });
+          var dl = dd.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"}); box.appendChild(el("p","meal-day", dl.charAt(0).toUpperCase() + dl.slice(1) + (tot.k ? " · " + tot.k + " kcal · P " + tot.p + " g · G " + tot.c + " g · L " + tot.f + " g" : "")));
+          var grid = el("div","meals");
+          x.meals.forEach(function (m) {
+            var card = el("div","meal");
+            var ph = el("div","ph"); ph.textContent = m.photo ? "Photo…" : "Pas de photo"; card.appendChild(ph);
+            if (m.photo) fetch("/api/admin/app/" + id + "/photo/" + m.photo, { headers: { authorization: "Bearer " + pw } }).then(function(r){ if (!r.ok) throw 0; return r.blob(); }).then(function(b){ ph.textContent = ""; var im = document.createElement("img"); im.src = URL.createObjectURL(b); im.alt = m.name || ""; im.addEventListener("click", function(){ window.open(im.src, "_blank"); }); ph.appendChild(im); }).catch(function(){ ph.textContent = "Photo pas encore reçue"; });
+            var info = el("div","mi");
+            info.appendChild(el("b","", m.name || MT[m.type] || "Repas"));
+            info.appendChild(el("span","", (MT[m.type] || "") + (m.t ? " · " + m.t : "")));
+            if (m.kcal) info.appendChild(el("span","kc", m.kcal + " kcal · P " + (m.p||0) + " g · G " + (m.c||0) + " g · L " + (m.f||0) + " g"));
+            if (m.tags && m.tags.length) info.appendChild(el("span","", m.tags.map(function(g){ return TAGS[g] || g; }).join(" · ")));
+            if (m.note) info.appendChild(el("span","nt", "« " + m.note + " »"));
+            card.appendChild(info); grid.appendChild(card);
+          });
+          box.appendChild(grid);
+        });
+      }
+      var crs = []; last14.slice().reverse().forEach(function(k){ ((days[k]||{}).cr||[]).forEach(function(c){ crs.push(k.split("-").reverse().slice(0,2).join("/") + " " + (c.t||"") + " · " + (c.q || "—") + " → " + (VERD[c.v] || c.v)); }); });
+      if (crs.length) { box.appendChild(el("h2","", "Ses envies")); crs.slice(0,20).forEach(function(n){ box.appendChild(el("p","note",n)); }); }
       var ms = (d.metrics||[]).filter(function(m){return m.weight;});
       box.appendChild(el("h2","", "Poids")); box.appendChild(chart(ms.map(function(m){ var x=new Date(m.d+"T12:00:00"); return [x.getDate()+"/"+(x.getMonth()+1), m.weight]; })));
       var slp = []; last14.forEach(function(k){ var s = sleepH(days[k]); if (s) { var x=new Date(k+"T12:00:00"); slp.push([x.getDate()+"/"+(x.getMonth()+1), s]); } });
