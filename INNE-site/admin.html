@@ -439,7 +439,7 @@
     api("/api/admin/book").then(function (d) {
       Array.prototype.forEach.call(document.querySelectorAll(".book-row"), function (row) {
         var g = d[row.getAttribute("data-v")];
-        row.querySelector(".bs").textContent = g ? "En ligne dans l'appli — " + mb(g.size) + " · " + fmt(g.uploaded) : "Pas encore déposé";
+        row.querySelector(".bs").textContent = g ? (g.builtin ? "En ligne dans l'appli (version intégrée)" : "En ligne dans l'appli — " + mb(g.size) + " · " + fmt(g.uploaded)) : "Pas encore déposé";
       });
     }).catch(function () {});
   }

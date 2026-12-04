@@ -499,7 +499,8 @@ async function bookUpload(request, env, v) {
 }
 async function bookStatus(env) {
   const out = {};
-  for (const v of ["women", "men"]) { const o = env.GUIDES ? await env.GUIDES.head(BOOK_KEY(v)) : null; out[v] = o ? { size: o.size, uploaded: o.uploaded } : null; }
+  const k = await env.DB.prepare("SELECT value FROM settings WHERE key = 'book_key'").first();
+  for (const v of ["women", "men"]) { const o = env.GUIDES ? await env.GUIDES.head(BOOK_KEY(v)) : null; out[v] = o ? { size: o.size, uploaded: o.uploaded } : (k ? { builtin: true } : null); }
   return json(out);
 }
 async function appBook(request, env, v) {
@@ -507,8 +508,24 @@ async function appBook(request, env, v) {
   if (!c) return json({ error: "auth" }, 401);
   if (c.revoked) return json({ error: "revoked" }, 403);
   const o = env.GUIDES ? await env.GUIDES.get(BOOK_KEY(v)) : null;
-  if (!o) return json({ error: "not_found" }, 404);
-  return new Response(o.body, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, no-store" } });
+  if (o) return new Response(o.body, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, no-store" } });
+  const txt = await builtinBook(request, env, v);
+  if (!txt) return json({ error: "not_found" }, 404);
+  if (env.GUIDES) await env.GUIDES.put(BOOK_KEY(v), txt, { httpMetadata: { contentType: "application/json" } });
+  return new Response(txt, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, no-store" } });
+}
+/* The book ships with the site encrypted (AES-GCM); the key lives only in the private D1 settings table. */
+async function builtinBook(request, env, v) {
+  const k = await env.DB.prepare("SELECT value FROM settings WHERE key = 'book_key'").first();
+  if (!k) return null;
+  const r = await env.ASSETS.fetch(new Request(new URL("/app-data/book-" + v + ".bin", request.url)));
+  if (!r.ok) return null;
+  const buf = new Uint8Array(await r.arrayBuffer());
+  try {
+    const key = await crypto.subtle.importKey("raw", Uint8Array.from(atob(k.value), (c) => c.charCodeAt(0)), "AES-GCM", false, ["decrypt"]);
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: buf.slice(0, 12) }, key, buf.slice(12));
+    return new TextDecoder().decode(plain);
+  } catch (e) { return null; }
 }
 
 /* ---------- INNÉ app: "Jarvis" coach conversation ---------- */
