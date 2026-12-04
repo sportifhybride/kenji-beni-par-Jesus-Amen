@@ -50,5 +50,6 @@ CREATE TABLE IF NOT EXISTS app_clients (
   rem TEXT,
   rem_sent TEXT,
   ask_day TEXT,
-  ask_n INTEGER
+  ask_n INTEGER,
+  health TEXT
 );

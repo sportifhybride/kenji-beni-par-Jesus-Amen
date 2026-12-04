@@ -31,7 +31,8 @@
   function peek(k) { return S.days[k] || null; }
   function habitsDone(k) { var d = peek(k); if (!d) return 0; return HABITS.filter(function (h) { return d.h[h]; }).length; }
   function sleepHours(d) {
-    if (!d || !d.bed || !d.wake) return null;
+    if (!d) return null;
+    if (!d.bed || !d.wake) return d.slh || null;
     var b = d.bed.split(":"), w = d.wake.split(":"); var bm = +b[0] * 60 + +b[1], wm = +w[0] * 60 + +w[1];
     var m = wm - bm; if (m <= 0) m += 1440; return Math.round(m / 6) / 10;
   }
@@ -43,6 +44,7 @@
 
   /* ---------- icons ---------- */
   var I = {
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>', send: '<path d="M4 12l16-8-6 16-2-6z"/><path d="M12 14l8-10"/>',
     wake: '<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2M3 3l18 18"/>',
     apple: '<path d="M12 7.5c-1.2-2-3.4-2.8-5.4-1.8-3 1.6-3 6.2-1 10 1.6 3 3.6 4.4 6.4 3.3 2.8 1.1 4.8-.3 6.4-3.3 2-3.8 2-8.4-1-10-2-1-4.2-.2-5.4 1.8z"/><path d="M12 7.5c0-2 1-3.6 3-4.5"/>',
     bell: '<path d="M6 16v-5a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
@@ -149,10 +151,11 @@
       var d = S.days[k];
       days[k] = { h: d.h, w: d.w, e: d.e, m: d.m, sq: d.sq, bed: d.bed, wake: d.wake,
         meals: (d.meals || []).map(function (x) { return { type: x.type, tags: x.tags, note: x.note, t: x.t, name: x.name, kcal: x.kcal, p: x.p, c: x.c, f: x.f, photo: x.photo }; }),
-        tr: d.tr || [], cr: d.cr || [], st: d.st || 0 };
+        tr: d.tr || [], cr: d.cr || [], st: d.st || 0, sm: d.sm || 0, slh: d.slh || 0, rv: d.rv || 0 };
     });
     var p = S.profile;
-    return { profile: { name: p.name, edition: p.edition, goal: p.goal, wake: p.wake, bed: p.bed, water: p.water }, days: days, metrics: S.metrics, cycle: S.cycle, weekly: S.weekly, read: S.read };
+    var xp = xpTotal();
+    return { profile: { name: p.name, edition: p.edition, goal: p.goal, wake: p.wake, bed: p.bed, water: p.water }, game: { xp: xp, lvl: lvlOf(xp).i, titles: Object.keys(S.titles || {}) }, book: { p: S.bookP || {}, done: S.bookDone || {}, mis: S.mis || {} }, days: days, metrics: S.metrics, cycle: S.cycle, weekly: S.weekly, read: S.read };
   }
   function scheduleSync() { if (!S.auth) return; clearTimeout(syncTimer); syncTimer = setTimeout(sync, 2500); }
   function sync() {
@@ -193,8 +196,14 @@
 
   /* ---------- screens ---------- */
   var obStep = 0, ob = {};
+  function applyTheme() {
+    var w = S.profile && S.profile.edition === "women";
+    document.body.classList.toggle("w", !!w);
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", w ? "#f4ede2" : "#142419");
+  }
   function render() {
     document.documentElement.lang = LANG;
+    applyTheme();
     if (!S.auth) return renderActivate();
     if (S.auth.revoked) return renderRevoked();
     if (!S.profile.done) return renderOnboarding();
@@ -321,13 +330,16 @@
     var tips = (C.tips[LANG].all || []).concat(C.tips[LANG][p.edition] || []);
     var tip = tips[Math.floor(parse(k) / 86400000) % tips.length];
     var html = '<header class="top"><div><h1>' + hello + ", " + esc(p.name) + '</h1><div class="sub">' + fmtDay(k, true) + '</div></div><button class="avatar" data-tab-go="me" aria-label="' + t("tab_me") + '">' + esc((p.name || "?").charAt(0).toUpperCase()) + "</button></header>";
+    html += '<div class="today-top">' + lvlChip() + '<button class="co-btn" data-coach aria-label="' + t("co_t") + '">' + ic("mic") + "<span>" + t("co_t") + "</span></button></div>";
+    if (h < 12 && !d.h.light) html += '<button class="btn btn-gold routine-btn" data-routine>' + ic("light") + t("rt_btn") + "</button>";
+    if (h >= 18 && !d.rv) html += '<button class="btn btn-gold routine-btn" data-review>' + ic("sleep") + t("rev_btn") + "</button>";
     if (p.edition === "women") html += cycleCard();
     html += '<section class="card"><h2>' + t("checkin") + "</h2>" +
       '<div class="scale"><span>' + t("energy") + "</span>" + dots("e", d.e) + "</div>" +
       '<div class="scale"><span>' + t("mood") + "</span>" + dots("m", d.m) + "</div>" +
       '<div class="scale"><span>' + t("sleep_q") + "</span>" + dots("sq", d.sq) + "</div>" +
       '<div class="small muted" style="margin-top:10px">' + t("slept") + (sleepHours(d) ? " · " + String(sleepHours(d)).replace(".", ",") + " " + t("hours") : "") + '</div><div class="sleep-row"><label class="field"><span>' + t("bed") + '</span><input type="time" data-f="bed" value="' + (d.bed || "") + '"></label><label class="field"><span>' + t("wake") + '</span><input type="time" data-f="wake" value="' + (d.wake || "") + '"></label></div></section>';
-    html += '<section class="card"><div class="row between" style="margin-bottom:6px"><div><h2 style="margin:0">' + t("habits_t") + '</h2><div class="streak" style="margin-top:4px">' + ic("flame") + st + " " + (st === 1 ? t("streak1") : t("streak")) + '</div></div><div class="progress-ring"><svg viewBox="0 0 62 62"><circle cx="31" cy="31" r="26" fill="none" stroke="rgba(245,240,229,.1)" stroke-width="6"/><circle cx="31" cy="31" r="26" fill="none" stroke="#dcc27c" stroke-width="6" stroke-linecap="round" stroke-dasharray="' + CIRC + '" stroke-dashoffset="' + (CIRC * (1 - pct)) + '"/></svg><b>' + done + "/" + HABITS.length + "</b></div></div>";
+    html += '<section class="card"><div class="row between" style="margin-bottom:6px"><div><h2 style="margin:0">' + t("habits_t") + '</h2><div class="streak" style="margin-top:4px">' + ic("flame") + st + " " + (st === 1 ? t("streak1") : t("streak")) + '</div></div><div class="progress-ring"><svg viewBox="0 0 62 62"><circle cx="31" cy="31" r="26" fill="none" style="stroke:rgba(var(--fg-rgb),.1)" stroke-width="6"/><circle cx="31" cy="31" r="26" fill="none" style="stroke:var(--gold)" stroke-width="6" stroke-linecap="round" stroke-dasharray="' + CIRC + '" stroke-dashoffset="' + (CIRC * (1 - pct)) + '"/></svg><b>' + done + "/" + HABITS.length + "</b></div></div>";
     HABITS.forEach(function (hk) {
       var tx = C.habitText[LANG][hk];
       html += '<button type="button" class="habit ' + (d.h[hk] ? "done" : "") + '" data-habit="' + hk + '" aria-pressed="' + (d.h[hk] ? "true" : "false") + '"><span class="ic">' + ic(hk) + "</span><span><b>" + esc(tx[0]) + "</b><small>" + esc(tx[1]) + '</small></span><span class="check">' + ic("check") + "</span></button>";
@@ -337,7 +349,7 @@
     for (var i = 0; i < target; i++) gl += '<i class="' + (i < d.w ? "on" : "") + '"></i>';
     html += '<section class="card"><div class="row between"><h2 style="margin:0">' + t("water") + '</h2><span class="small muted">' + d.w + " / " + target + " " + t("glass") + '</span></div><div class="water" style="margin-top:12px"><button class="round" data-water="-1" aria-label="-1">−</button><div class="glasses">' + gl + '</div><button class="round" data-water="1" aria-label="+1">+</button></div></section>';
     html += '<section class="card"><div class="row between"><h2 style="margin:0">' + t("steps_t") + '</h2><span class="small muted">' + t("steps_goal") + '</span></div><div class="steps-row"><input type="number" inputmode="numeric" min="0" max="100000" class="input" id="steps" placeholder="' + t("steps_ph") + '" value="' + (d.st || "") + '"><div class="steps-bar"><i style="width:' + Math.min(100, Math.round((d.st || 0) / 70)) + '%"></i></div></div><p class="small muted" style="margin:8px 0 0">' + t("steps_hint") + "</p></section>";
-    html += altCard(d, p);
+    html += altCard(d, p) + missionCard();
     var nt = nutTotals(d);
     if (nt.kcal) html += '<section class="card"><div class="row between"><h2 style="margin:0">' + t("nut_t") + '</h2><span class="small muted">' + t("nut_today") + "</span></div>" + nutRow(nt) + "</section>";
     html += '<button type="button" class="card crave-card" data-crave><span class="ic">' + ic("apple") + "</span><span><b>" + t("crave_t") + "</b><small>" + t("crave_s") + '</small></span><span class="go">' + ic("chev") + "</span></button>";
@@ -362,6 +374,11 @@
     var cs = el.querySelector('[data-act="cycle-start"]'); if (cs) cs.addEventListener("click", function () { addPeriod(dkey()); viewToday(el); });
     var stI = el.querySelector("#steps");
     stI.addEventListener("change", function () { var v = Math.max(0, Math.min(100000, Math.round(+stI.value || 0))); d.st = v; if (v >= 7000) d.h.move = 1; save(); viewToday(el); });
+    el.querySelector("[data-lvl]").addEventListener("click", treeSheet);
+    el.querySelector("[data-coach]").addEventListener("click", function () { coach("chat"); });
+    var rtb = el.querySelector("[data-routine]"); if (rtb) rtb.addEventListener("click", function () { coach("routine"); });
+    var rvb = el.querySelector("[data-review]"); if (rvb) rvb.addEventListener("click", function () { reviewSheet(function () { viewToday(el); }); });
+    bindMission(el, function () { viewToday(el); });
     el.querySelector("[data-crave]").addEventListener("click", function () { craveSheet(function () { viewToday(el); }); });
     var av = el.querySelector("[data-tab-go]"); if (av) av.addEventListener("click", function () { S.tab = "me"; save(true); render(); });
   }
@@ -425,7 +442,12 @@
           btn.disabled = true; out.innerHTML = '<p class="small muted ai-wait" style="margin-top:12px">' + t("ai_wait") + "</p>";
           ask("craving", photo, txt).then(function (j) {
             out.innerHTML = '<div class="verdict v-' + j.verdict + '"><span class="pill">' + t("v_" + j.verdict) + "</span>" + (j.title ? "<h3>" + esc(j.title) + "</h3>" : "") + "<p>" + esc(j.why) + "</p>" + (j.swap ? '<p class="swap"><b>' + t("crave_swap") + " :</b> " + esc(j.swap) + "</p>" : "") + '<small>' + t("crave_note") + "</small></div>";
-            var d = day(dkey()); d.cr = d.cr || []; d.cr.push({ q: txt || j.title || "", v: j.verdict, t: new Date().toTimeString().slice(0, 5) }); save(); if (done) done();
+            var d = day(dkey()); d.cr = d.cr || []; var entry = { q: txt || j.title || "", v: j.verdict, t: new Date().toTimeString().slice(0, 5) }; d.cr.push(entry); save(); if (done) done();
+            var ch = document.createElement("div"); ch.className = "fab-row"; ch.style.marginTop = "12px";
+            ch.innerHTML = '<button class="btn btn-gold" data-pass>' + t("crave_pass") + '</button><button class="btn btn-ghost" data-take>' + t("crave_take") + "</button>";
+            out.appendChild(ch);
+            ch.querySelector("[data-pass]").addEventListener("click", function () { entry.res = "pass"; save(); ch.outerHTML = '<p class="small" style="margin-top:12px">' + t("crave_passed") + "</p>"; if (done) done(); });
+            ch.querySelector("[data-take]").addEventListener("click", function () { entry.res = "take"; save(); ch.outerHTML = '<p class="small muted" style="margin-top:12px">' + t("crave_taken") + "</p>"; });
           }).catch(function (e) { out.innerHTML = '<p class="small muted" style="margin-top:12px">' + aiErr(e) + "</p>"; }).then(function () { btn.disabled = false; });
         });
       });
@@ -511,7 +533,7 @@
     var tabs = [["cal", t("log_cal")], ["meals", t("log_meals")], ["training", t("log_training")], ["measures", t("log_measures")]];
     if (S.profile.edition === "women") tabs.push(["cycle", t("log_cycle")]);
     var cur = S.logTab || "cal";
-    var html = '<header class="top"><div><h1>' + t("tab_log") + '</h1></div><button class="avatar" data-addcur aria-label="' + t("quick") + '">' + ic("plus").replace("<svg", '<svg style="width:20px;height:20px;stroke:#dcc27c;fill:none;stroke-width:2"') + "</button></header>";
+    var html = '<header class="top"><div><h1>' + t("tab_log") + '</h1></div><button class="avatar" data-addcur aria-label="' + t("quick") + '">' + ic("plus").replace("<svg", '<svg style="width:20px;height:20px;stroke:var(--gold);fill:none;stroke-width:2"') + "</button></header>";
     html += '<div class="seg">' + tabs.map(function (x) { return '<button data-seg="' + x[0] + '" class="' + (cur === x[0] ? "on" : "") + '">' + x[1] + "</button>"; }).join("") + '</div><div id="log-body"></div>';
     el.innerHTML = html;
     el.querySelectorAll("[data-seg]").forEach(function (b) { b.addEventListener("click", function () { S.logTab = b.dataset.seg; save(true); viewLog(el); }); });
@@ -628,7 +650,7 @@
     var fmt = function (v) { return (Math.round(v * 10) / 10).toString().replace(".", LANG === "fr" ? "," : "."); };
     var g = ""; [max, (max + min) / 2, min].forEach(function (v) { g += '<line class="grid" x1="' + pl + '" x2="' + (W - pr) + '" y1="' + Y(v) + '" y2="' + Y(v) + '"/><text x="0" y="' + (Y(v) + 3) + '">' + fmt(v) + "</text>"; });
     var lab = '<text x="' + pl + '" y="' + (H - 6) + '">' + esc(points[0][0]) + '</text><text x="' + (W - pr) + '" y="' + (H - 6) + '" text-anchor="end">' + esc(points[points.length - 1][0]) + "</text>";
-    return '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(opts.label || "") + '"><defs><linearGradient id="gfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dcc27c" stop-opacity=".28"/><stop offset="1" stop-color="#dcc27c" stop-opacity="0"/></linearGradient></defs>' + g + '<path class="area" d="' + area + '"/><path class="line" d="' + path + '"/>' + points.map(function (p, i) { return '<circle class="dot" cx="' + X(i) + '" cy="' + Y(p[1]) + '" r="2.6"/>'; }).join("") + lab + "</svg>";
+    return '<svg class="chart" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(opts.label || "") + '"><defs><linearGradient id="gfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--gold)" stop-opacity=".28"/><stop offset="1" style="stop-color:var(--gold)" stop-opacity="0"/></linearGradient></defs>' + g + '<path class="area" d="' + area + '"/><path class="line" d="' + path + '"/>' + points.map(function (p, i) { return '<circle class="dot" cx="' + X(i) + '" cy="' + Y(p[1]) + '" r="2.6"/>'; }).join("") + lab + "</svg>";
   }
   function shortLab(k) { var d = parse(k); return d.getDate() + "/" + (d.getMonth() + 1); }
   function viewProgress(el) {
@@ -677,20 +699,6 @@
   }
 
   /* ---------- Learn ---------- */
-  function viewLearn(el) {
-    var L = C.lessons[LANG], ed = S.profile.edition || "men";
-    el.innerHTML = '<header class="top"><div><h1>' + t("tab_learn") + '</h1><div class="sub" style="text-transform:none">' + t("learn_s") + "</div></div></header>" +
-      L.map(function (l, i) { return '<button class="lesson" data-l="' + i + '"><span class="num">' + (i + 1) + "</span><span><small>" + esc(l.s) + "</small><b>" + esc(l.t) + "</b></span>" + (S.read[i] ? '<span class="ok">' + ic("check").replace("<svg", '<svg style="width:20px;height:20px;stroke:#dcc27c;fill:none;stroke-width:2.2"') + "</span>" : '<span class="muted">' + ic("chev").replace("<svg", '<svg style="width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8"') + "</span>") + "</button>"; }).join("");
-    el.querySelectorAll("[data-l]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        var i = +b.dataset.l, l = L[i];
-        sheet('<span class="eyebrow">' + esc(l.s) + "</span><h2>" + esc(l.t) + '</h2><div class="reader">' + l[ed].map(function (p) { return "<p>" + esc(p) + "</p>"; }).join("") + '<p class="eyebrow" style="margin:18px 0 10px">' + t("this_week") + "</p><ul>" + l.act.map(function (a) { return "<li>" + esc(a) + "</li>"; }).join("") + '</ul></div><button class="btn btn-gold" style="margin-top:20px" data-read>' + (S.read[i] ? t("read") + " ✓" : t("mark_read")) + "</button>", function (s, close) {
-          s.querySelector("[data-read]").addEventListener("click", function () { S.read[i] = 1; save(); close(); viewLearn(el); });
-        });
-      });
-    });
-  }
-
   /* ---------- Profile ---------- */
   function viewMe(el) {
     var p = S.profile;
@@ -698,7 +706,7 @@
     el.innerHTML = '<header class="top"><div><h1>' + esc(p.name) + '</h1><div class="sub" style="text-transform:none">' + t("ed_" + p.edition) + " · " + t("g_" + p.goal) + '</div></div><span class="avatar">' + esc((p.name || "?").charAt(0).toUpperCase()) + "</span></header>" +
       '<section class="card"><h2>' + t("me_share") + '</h2><div class="toggle" style="margin:0;border:0;padding:0;background:none"><div><b>' + t("share_label") + "</b><small>" + t("share_desc") + '</small></div><label class="switch"><input type="checkbox" id="share"' + (S.share ? " checked" : "") + '><i></i></label></div><p class="small muted" style="margin:10px 0 0"><span class="status-dot ' + (S.share ? "on" : "") + '"></span>' + t(S.share ? "sync_on" : "sync_off") + (S.share ? " · " + t("me_last_sync") + " : " + last : "") + (syncState ? " · " + t("sync_err") : "") + "</p></section>" +
       '<section class="card"><h2>' + t("voice_t") + '</h2><div class="toggle" style="margin:0;border:0;padding:0;background:none"><div><b>' + t("voice_label") + "</b><small>" + t("voice_desc") + '</small></div><label class="switch"><input type="checkbox" id="voice"' + (S.voice ? " checked" : "") + '><i></i></label></div>' + (S.voice ? '<button class="btn btn-ghost" id="voice-test" style="margin-top:12px">' + t("voice_test") + "</button>" : "") + "</section>" +
-      remCard() +
+      remCard() + nightCard() + healthCard() +
       guideCard("g_alarm") + guideCard("g_screen") +
       '<section class="card"><h2>' + t("me_profile") + '</h2><label class="field"><span>' + t("ob1_p") + '</span><input class="input" id="p-name" maxlength="30" value="' + esc(p.name) + '"></label><div class="field" style="margin-top:10px"><span>' + t("ob2_t") + "</span>" + chips("ed", [["women", t("ed_women")], ["men", t("ed_men")]], p.edition) + '</div><div class="field" style="margin-top:10px"><span>' + t("ob3_t") + "</span>" + chips("goal", ["energy", "fat", "strength", "sleep", "balance"].map(function (g) { return [g, t("g_" + g)]; }), p.goal) + '</div><div class="grid2" style="margin-top:10px"><label class="field"><span>' + t("wake") + '</span><input type="time" id="p-wake" value="' + (p.wake || "07:00") + '"></label><label class="field"><span>' + t("bed") + '</span><input type="time" id="p-bed" value="' + (p.bed || "23:00") + '"></label></div><label class="field" style="margin-top:10px"><span>' + t("water_t") + " (" + t("glasses") + ')</span><input type="number" id="p-water" min="4" max="16" value="' + (p.water || 8) + '"></label><div class="field" style="margin-top:10px"><span>' + t("me_lang") + "</span>" + chips("lang", [["fr", "Français"], ["en", "English"]], LANG) + '</div><button class="btn btn-gold" id="p-save" style="margin-top:14px">' + t("save") + "</button></section>" +
       '<section class="card list-links"><a href="https://wa.me/33613796962" target="_blank" rel="noopener"><span>' + t("me_contact") + " · WhatsApp FR</span>" + ic("wa") + '</a><a href="https://wa.me/12405360842" target="_blank" rel="noopener"><span>' + t("me_contact") + " · WhatsApp US</span>" + ic("wa") + '</a><a href="mailto:innekenji@gmail.com"><span>' + t("me_contact") + " · innekenji@gmail.com</span>" + ic("mail") + "</a></section>" +
@@ -708,6 +716,8 @@
     bindChips(el);
     bindRem(el, function () { viewMe(el); });
     el.querySelector("#voice").addEventListener("change", function (e) { S.voice = e.target.checked; save(true); if (S.voice) say("test"); viewMe(el); });
+    el.querySelector("#nm-go").addEventListener("click", function () { startNight(el.querySelector("#nm-at").value || "07:00"); });
+    el.querySelector("#hk-copy").addEventListener("click", function () { var k = (S.auth && S.auth.token) || ""; (navigator.clipboard ? navigator.clipboard.writeText(k) : Promise.reject()).then(function () { toast(t("hk_copied")); }).catch(function () { toast(k); }); });
     var vt = el.querySelector("#voice-test"); if (vt) vt.addEventListener("click", function () { say("test"); });
     el.querySelector("#share").addEventListener("change", function (e) {
       S.share = e.target.checked; S.consentAt = S.share ? new Date().toISOString() : null; if (!S.share) S.up = {}; save(true);
@@ -719,7 +729,7 @@
       LANG = chipVal(el, "lang") || LANG; p.lang = LANG; save(); toast(t("saved")); render();
     });
     el.querySelector("#exp").addEventListener("click", function () {
-      pAll().then(function (photos) {
+      pAll().then(function (photos) { photos = photos.filter(function (x) { return x.kind !== "book"; });
         var data = JSON.stringify({ inne: 1, exported: new Date().toISOString(), state: Object.assign({}, S, { auth: null }), photos: photos });
         var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type: "application/json" })); a.download = "INNE-sauvegarde-" + dkey() + ".json"; document.body.appendChild(a); a.click(); a.remove();
       });
@@ -743,9 +753,9 @@
     });
   }
 
-  function guideCard(key) {
+  function guideCard(key, titleKey) {
     var nm = esc(S.profile.name || "");
-    return '<details class="card guide"><summary><h2>' + t(key + "_t") + "</h2>" + ic("chev") + "</summary><ol>" + t(key).map(function (x) { return "<li>" + x.replace("{name}", nm) + "</li>"; }).join("") + "</ol></details>";
+    return '<details class="card guide"><summary><h2>' + t(titleKey || key + "_t") + "</h2>" + ic("chev") + "</summary><ol>" + t(key).map(function (x) { return "<li>" + x.replace("{name}", nm) + "</li>"; }).join("") + "</ol></details>";
   }
 
   /* ---------- voice coach (phone's built-in voice; Kenji's recordings in voice/<r>.mp3 take over when present) ---------- */
@@ -789,7 +799,10 @@
   function dueVoice() {
     var q = (location.search.match(/[?&]r=(morning|water1|water2|review)/) || [])[1];
     if (q && history.replaceState) history.replaceState(null, "", location.pathname);
-    if (!S.voice || !S.profile.done) return;
+    if (!S.profile.done) return;
+    if (q === "review") { S.spoken = S.spoken || {}; S.spoken.review = dkey(); save(true); return setTimeout(function () { if (S.voice) speakTTS(voiceText("review")); reviewSheet(function () { render(); }); }, 500); }
+    if (q === "morning" && S.voice) { S.spoken = S.spoken || {}; S.spoken.morning = dkey(); save(true); return setTimeout(function () { coach("routine"); }, 500); }
+    if (!S.voice) return;
     var R = remState(), now = new Date(), mins = now.getHours() * 60 + now.getMinutes(), today = dkey();
     S.spoken = S.spoken || {};
     var r = q;
@@ -871,9 +884,426 @@
     });
   }
 
+  /* =================== levels, points and reviews =================== */
+  var HN = function (h) { return C.habitText[LANG][h][0]; };
+  function misOn(k) { var n = 0; Object.keys(S.mis || {}).forEach(function (m) { if (S.mis[m] === k) n++; }); return n; }
+  function chapOn(k) { var n = 0; Object.keys(S.bookDone || {}).forEach(function (c) { if (S.bookDone[c] === k) n++; }); return n; }
+  function dayPts(k) {
+    var d = peek(k), lines = [], pts = 0, p = S.profile, add = function (n, tx) { pts += n; if (tx) lines.push([tx, n]); };
+    var mn = misOn(k), cn = chapOn(k);
+    if (!d) { if (mn) add(mn * 20, tpl(t("rev_line_mis"), { n: mn })); if (cn) add(cn * 30, null); return { pts: pts, lines: lines }; }
+    var hd = habitsDone(k);
+    if (hd) add(hd * 10, hd === HABITS.length ? t("rev_line_all") : tpl(t("rev_line_hab"), { n: hd, t: HABITS.length }));
+    if (d.w >= (p.water || 8)) add(15, tpl(t("rev_line_water"), { n: d.w }));
+    if (d.st >= 7000) add(d.st >= 10000 ? 25 : 15, tpl(t("rev_line_steps"), { n: Number(d.st).toLocaleString(LANG === "fr" ? "fr-FR" : "en-GB") }));
+    if (d.e && d.m && d.sq) add(10, t("rev_line_check"));
+    var ml = (d.meals || []).length, bal = (d.meals || []).filter(function (m) { return (m.tags || []).indexOf("protein") > -1 && (m.tags || []).indexOf("veg") > -1; }).length;
+    if (ml) add(Math.min(ml, 4) * 5, tpl(t("rev_line_meals"), { n: ml }));
+    if (bal) add(Math.min(bal, 3) * 5, tpl(t("rev_line_bal"), { n: bal }));
+    var cp = (d.cr || []).filter(function (c) { return c.res === "pass"; }).length;
+    if (cp) add(cp * 15, tpl(t("rev_line_cr"), { n: cp }));
+    if (mn) add(mn * 20, tpl(t("rev_line_mis"), { n: mn }));
+    if (cn) add(cn * 30, null);
+    if (d.sm && d.sm <= 75) add(d.sm <= 20 ? 25 : 15, t("rev_line_sm"));
+    if (d.rv) add(10, t("rev_line_rev"));
+    return { pts: pts, lines: lines };
+  }
+  function xpTotal() {
+    var keys = {}; Object.keys(S.days).forEach(function (k) { keys[k] = 1; });
+    Object.keys(S.mis || {}).forEach(function (m) { keys[S.mis[m]] = 1; }); Object.keys(S.bookDone || {}).forEach(function (c) { keys[S.bookDone[c]] = 1; });
+    var x = 0; Object.keys(keys).forEach(function (k) { x += dayPts(k).pts; });
+    (S.bonus || []).forEach(function (b) { x += b.n; });
+    return x;
+  }
+  function lvlOf(xp) {
+    var L = C.levels, i = 0; while (i < L.length - 1 && xp >= L[i + 1]) i++;
+    var top = i === L.length - 1, frac = top ? 1 : (xp - L[i]) / (L[i + 1] - L[i]);
+    return { i: i, name: t("lvl")[i], frac: frac, next: top ? null : L[i + 1], left: top ? 0 : L[i + 1] - xp, top: top };
+  }
+  function treeSVG(i, big) {
+    var s = big ? 220 : 64;
+    if (i >= 7) return '<div class="tree-img' + (big ? " big" : "") + '"><img src="icons/tree.png" alt=""></div>';
+    var g = '<ellipse cx="60" cy="108" rx="' + (26 + i * 3) + '" ry="7" class="soil"/>';
+    if (i === 0) g += '<path d="M60 96c-6 0-9 5-9 9h18c0-4-3-9-9-9z" class="seed"/><path d="M60 96c1-3 3-5 6-6" class="stem"/>';
+    else {
+      var hgt = [0, 14, 26, 40, 46, 58, 70][i], tw = [0, 2, 2.4, 3, 5, 7, 9][i], top = 106 - hgt;
+      g += '<path d="M60 106 C ' + (60 - tw * 0.3) + " " + (106 - hgt * 0.5) + ", " + (60 + tw * 0.3) + " " + (106 - hgt * 0.7) + ", 60 " + top + '" class="trunk" style="stroke-width:' + tw + '"/>';
+      if (i <= 3) {
+        var n = i === 1 ? 1 : i === 2 ? 2 : 3;
+        for (var j = 0; j < n; j++) {
+          var y = top + 6 + j * (hgt / (n + 1)), sz = 9 + i * 2 - j * 2;
+          g += '<path d="M60 ' + y + " q " + (-sz) + " " + (-sz * 0.2) + " " + (-sz * 1.2) + " " + (-sz) + " q " + (sz * 0.9) + " " + (-sz * 0.1) + " " + (sz * 1.2) + " " + sz + 'z" class="leaf"/>';
+          g += '<path d="M60 ' + (y - 3) + " q " + sz + " " + (-sz * 0.2) + " " + (sz * 1.2) + " " + (-sz) + " q " + (-sz * 0.9) + " " + (-sz * 0.1) + " " + (-sz * 1.2) + " " + sz + 'z" class="leaf l2"/>';
+        }
+      } else {
+        var R = [0, 0, 0, 0, 15, 20, 26][i], cy = top - R * 0.3, blobs = [[0, 0, 1], [-0.9, 0.35, 0.75], [0.9, 0.35, 0.75], [-0.5, -0.6, 0.7], [0.5, -0.6, 0.7], [-1.35, 0.9, 0.5], [1.35, 0.9, 0.5]].slice(0, i === 4 ? 3 : i === 5 ? 5 : 7);
+        if (i >= 5) g += '<path d="M60 ' + (top + 14) + " l -" + R * 0.7 + " -" + R * 0.5 + " M60 " + (top + 10) + " l " + R * 0.7 + " -" + R * 0.6 + '" class="trunk" style="stroke-width:' + tw * 0.4 + '"/>';
+        blobs.forEach(function (b, k) { g += '<circle cx="' + (60 + b[0] * R) + '" cy="' + (cy + b[1] * R) + '" r="' + R * b[2] + '" class="' + (k % 3 === 2 ? "crown c3" : k % 2 ? "crown c2" : "crown") + '"/>'; });
+      }
+    }
+    return '<svg class="tree' + (big ? " big" : "") + '" viewBox="0 0 120 120" width="' + s + '" height="' + s + '" aria-hidden="true">' + g + "</svg>";
+  }
+  function gauge(frac, from) {
+    return '<div class="gauge"><i style="width:' + Math.round((from != null ? from : frac) * 100) + '%" data-to="' + Math.round(frac * 100) + '"></i></div>';
+  }
+  function lvlChip() {
+    var L = lvlOf(xpTotal());
+    return '<button class="lvl-chip" data-lvl>' + treeSVG(L.i) + '<span><b>' + esc(L.name) + "</b><small>" + xpTotal() + " " + t("lvl_pts") + "</small>" + gauge(L.frac) + "</span></button>";
+  }
+  function treeSheet() {
+    var xp = xpTotal(), L = lvlOf(xp), tl = Object.keys(S.titles || {});
+    sheet('<div class="tree-sheet">' + treeSVG(L.i, true) + "<h2>" + esc(L.name) + '</h2><p class="small muted">' + xp + " " + t("lvl_pts") + "</p>" + gauge(L.frac) +
+      '<p class="small" style="margin:10px 0 0">' + (L.top ? t("lvl_max") : tpl(t("lvl_next"), { n: L.left, name: t("lvl")[L.i + 1] })) + '</p><p class="small muted" style="margin:14px 0 0">' + t("lvl_story") + "</p>" +
+      '<div class="lvl-row">' + C.levels.map(function (v, i) { return '<span class="' + (i <= L.i ? "on" : "") + '">' + treeSVG(i) + "<small>" + esc(t("lvl")[i]) + "</small></span>"; }).join("") + "</div>" +
+      '<p class="eyebrow" style="margin:18px 0 8px">' + t("lvl_titles") + "</p>" + (tl.length ? '<div class="titles">' + tl.map(function (k) { return "<span>🏅 " + esc(C.titles[LANG][k]) + "</span>"; }).join("") + "</div>" : '<p class="small muted" style="margin:0">' + t("lvl_none") + "</p>") + "</div>");
+  }
+  function animateGauges(root) {
+    setTimeout(function () { root.querySelectorAll(".gauge i[data-to]").forEach(function (g) { g.style.width = g.dataset.to + "%"; }); }, 350);
+  }
+  function reviewSheet(done) {
+    var k = dkey(), d = day(k), p = S.profile;
+    var step1 = !d.sm;
+    var before = xpTotal(), L0 = lvlOf(before);
+    function show() {
+      d.rv = 1; save();
+      var after = xpTotal(), L1 = lvlOf(after), r = dayPts(k), score = habitsDone(k);
+      var msg = tpl(t(score >= 7 ? "rev_msg_great" : score >= 4 ? "rev_msg_good" : "rev_msg_low"), { name: p.name || "" });
+      var up = L1.i > L0.i;
+      var html = '<div class="rev"><h2>' + t("rev_t") + '</h2><div class="rev-tree">' + treeSVG(up ? L1.i : L0.i, true) + '</div><div class="rev-lines">' +
+        r.lines.map(function (l, i) { return '<div style="animation-delay:' + (0.25 + i * 0.35) + 's"><span>' + esc(l[0]) + "</span><b>+" + l[1] + "</b></div>"; }).join("") + "</div>" +
+        '<div class="rev-total" style="animation-delay:' + (0.4 + r.lines.length * 0.35) + 's"><b>+' + r.pts + " " + t("lvl_pts") + "</b> · " + esc(L1.name) + "</div>" +
+        gauge(up ? 1 : L1.frac, up ? L0.frac : L0.frac) + (up ? '<p class="lvl-up">✨ ' + t("lvl_up") + " " + esc(L1.name) + "</p>" : "") +
+        '<p class="rev-msg">' + esc(msg) + '</p><button class="btn btn-gold" data-close>' + t("rev_close") + "</button></div>";
+      sheet(html, function (s, close) {
+        animateGauges(s);
+        if (S.voice) setTimeout(function () { speakTTS(msg); }, 600);
+        s.querySelector("[data-close]").addEventListener("click", function () { close(); if (new Date().getDay() === 0) weekSheet(weekKey(new Date())); if (done) done(); });
+      });
+    }
+    if (!step1) return show();
+    sheet("<h2>" + t("rev_t") + '</h2><p style="margin:4px 0 6px">' + t("rev_sm_q") + '</p><p class="small muted" style="margin:0 0 12px">' + t("rev_sm_hint") + "</p>" +
+      chips("sm", [["20", t("sm_20")], ["45", t("sm_45")], ["75", t("sm_75")], ["120", t("sm_120")]], null) + '<button class="btn btn-gold" id="rv-go" style="margin-top:16px">' + t("rev_next") + "</button>", function (s, close) {
+      bindChips(s);
+      s.querySelector("#rv-go").addEventListener("click", function () { var v = chipVal(s, "sm"); if (v) d.sm = +v; save(true); close(); show(); });
+    });
+  }
+  function periodStats(keys) {
+    var o = { days6: 0, steps: 0, sleep: [], cr: 0, read: 0, light: 0, water: 0, bal: 0, sm: 0, tr: 0, logged: 0, pts: 0 }, p = S.profile;
+    keys.forEach(function (k) {
+      var d = peek(k); o.pts += dayPts(k).pts;
+      Object.keys(S.bookDone || {}).forEach(function (c) { if (S.bookDone[c] === k) o.read++; });
+      if (!d) return; o.logged++;
+      if (habitsDone(k) >= 6) o.days6++;
+      if (d.st >= 7000) o.steps++;
+      var sh = sleepHours(d); if (sh) o.sleep.push(sh);
+      o.cr += (d.cr || []).filter(function (c) { return c.res === "pass"; }).length;
+      if (d.h.light) o.light++; if (d.w >= (p.water || 8)) o.water++;
+      o.bal += (d.meals || []).filter(function (m) { return (m.tags || []).indexOf("protein") > -1 && (m.tags || []).indexOf("veg") > -1; }).length;
+      if (d.sm && d.sm <= 45) o.sm++; o.tr += (d.tr || []).length;
+    });
+    o.avgSleep = o.sleep.length ? Math.round(o.sleep.reduce(function (a, b) { return a + b; }, 0) / o.sleep.length * 10) / 10 : null;
+    return o;
+  }
+  function statGrid(o) {
+    var c = function (v, l) { return "<div><b>" + v + "</b><small>" + l + "</small></div>"; };
+    return '<div class="stat-grid">' + c(o.days6, t("wk_days")) + c(o.steps, t("wk_steps")) + c(o.avgSleep != null ? String(o.avgSleep).replace(".", ",") + " h" : "–", t("wk_sleep")) + c(o.cr, t("wk_cr")) + c(o.read, t("wk_read")) + c("+" + o.pts, t("lvl_pts")) + "</div>";
+  }
+  function weekSheet(wk) {
+    var keys = []; for (var i = 0; i < 7; i++) keys.push(dkey(addDays(parse(wk), i)));
+    var o = periodStats(keys); S.wkShown = wk; save(true);
+    var L = lvlOf(xpTotal());
+    sheet('<div class="rev"><h2>' + t("wk_t") + '</h2><p class="small muted" style="margin:0 0 10px">' + fmtDay(keys[0]) + " → " + fmtDay(keys[6]) + "</p>" + statGrid(o) + '<div class="rev-total" style="opacity:1;animation:none">' + esc(L.name) + "</div>" + gauge(L.frac) + sciLines(o, 1) + '<button class="btn btn-gold" data-close style="margin-top:14px">' + t("rev_close") + "</button></div>", function (s, close) { animateGauges(s); s.querySelector("[data-close]").addEventListener("click", close); });
+  }
+  function sciLines(o, max) {
+    var sc = C.science[LANG], out = [];
+    if (o.steps >= 3) out.push(sc.steps);
+    if (o.avgSleep && o.avgSleep >= 7) out.push(sc.sleep);
+    if (o.bal >= 5) out.push(sc.food);
+    if (o.tr >= 2) out.push(sc.train);
+    if (o.cr >= 1) out.push(sc.cr);
+    if (o.sm >= 3) out.push(sc.screens);
+    if (o.light >= 3) out.push(sc.light);
+    if (!out.length) out.push(sc.light, sc.steps);
+    return '<div class="science"><p class="eyebrow">' + t("mo_science") + "</p>" + out.slice(0, max).map(function (x) { return "<p>" + esc(x) + "</p>"; }).join("") + '<small>' + t("mo_note") + "</small></div>";
+  }
+  function monthSheet(mk) {
+    var y = +mk.slice(0, 4), m = +mk.slice(5, 7) - 1, nd = new Date(y, m + 1, 0).getDate(), keys = [];
+    for (var i = 1; i <= nd; i++) keys.push(dkey(new Date(y, m, i)));
+    var o = periodStats(keys); S.moShown = mk; S.titles = S.titles || {}; S.bonus = S.bonus || [];
+    var won = [];
+    var rule = function (k, ok) { if (ok && !S.titles[k]) { S.titles[k] = mk; won.push(k); } };
+    rule("habits", o.days6 >= 15); rule("light", o.light >= 18); rule("water", o.water >= 18); rule("steps", o.steps >= 15);
+    rule("sleep", o.sleep.filter(function (h) { return h >= 7; }).length >= 15); rule("food", o.bal >= 20); rule("cr", o.cr >= 5); rule("read", Object.keys(S.bookDone || {}).length >= 3); rule("screens", o.sm >= 15);
+    var bonus = o.logged >= 10 ? 200 : 50;
+    if (!S.bonus.some(function (b) { return b.m === mk; })) S.bonus.push({ m: mk, n: bonus });
+    save();
+    var L = lvlOf(xpTotal()), label = new Date(y, m, 1).toLocaleDateString(LANG === "fr" ? "fr-FR" : "en-GB", { month: "long", year: "numeric" });
+    sheet('<div class="rev"><h2>' + t("mo_t") + '</h2><p class="small muted" style="margin:0 0 10px;text-transform:capitalize">' + esc(label) + "</p>" + statGrid(o) +
+      '<div class="gift"><span>🎁</span><div><b>' + t("mo_gift") + "</b><small>" + tpl(t("mo_bonus"), { n: bonus }) + "</small>" + won.map(function (k) { return '<small class="won">🏅 ' + esc(tpl(t("mo_title"), { t: C.titles[LANG][k] })) + "</small>"; }).join("") + "</div></div>" +
+      '<div class="rev-tree">' + treeSVG(L.i, true) + '</div><div class="rev-total" style="opacity:1;animation:none">' + esc(L.name) + "</div>" + gauge(L.frac) + sciLines(o, 3) + '<button class="btn btn-gold" data-close style="margin-top:14px">' + t("rev_close") + "</button></div>", function (s, close) { animateGauges(s); s.querySelector("[data-close]").addEventListener("click", close); });
+  }
+  function duePeriodReviews() {
+    if (!S.profile.done || !S.profile.started) return;
+    var now = new Date(), mk = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+    var pm = new Date(now.getFullYear(), now.getMonth() - 1, 1), pmk = pm.getFullYear() + "-" + String(pm.getMonth() + 1).padStart(2, "0");
+    var busy = function () { return !!document.querySelector(".sheet-bg,.coach,.reader,.night,.voice-card"); };
+    if (S.profile.started < mk + "-01" && S.moShown !== pmk && Object.keys(S.days).some(function (k) { return k.slice(0, 7) === pmk; })) return setTimeout(function () { if (!busy()) monthSheet(pmk); }, 900);
+    var lw = weekKey(addDays(now, -7));
+    if (S.profile.started < weekKey(now) && S.wkShown !== lw && S.wkShown !== weekKey(now) && Object.keys(S.days).some(function (k) { return k >= lw && k < weekKey(now); })) setTimeout(function () { if (!busy()) weekSheet(lw); }, 900);
+  }
+
+  /* =================== the guide inside the app =================== */
+  var bookMem = {}, bookBusy = false;
+  function chapTitle(c) {
+    if (c.id === "intro") return t("book_intro"); if (c.id === "end") return t("book_end"); if (c.id === "tracker") return t("book_tracker");
+    var n = +c.id.slice(1), l = C.lessons[LANG][n - 1]; return l ? l.t : c.t;
+  }
+  function getBook(ed) {
+    if (bookMem[ed]) return Promise.resolve(bookMem[ed]);
+    return pGet("book_" + ed).then(function (o) {
+      if (o && o.data) { bookMem[ed] = o.data; return o.data; }
+      if (!S.auth) throw "auth";
+      return fetch("/api/app/book/" + ed, { headers: { "x-app-token": S.auth.token } }).then(function (r) {
+        if (r.status === 404) throw "soon"; if (!r.ok) throw "err"; return r.json();
+      }).then(function (j) { bookMem[ed] = j; return pPut({ id: "book_" + ed, kind: "book", d: "", data: j }).then(function () { return j; }); });
+    });
+  }
+  function bookPct(b) {
+    var P = S.bookP || {}, tot = 0, rd = 0;
+    b.chapters.forEach(function (c) { tot += c.words || 1; rd += (c.words || 1) * Math.min(100, P[c.id] || 0) / 100; });
+    return tot ? Math.round(rd / tot * 100) : 0;
+  }
+  function chapMissions(c) { var n = /^c\d$/.test(c.id) ? +c.id.slice(1) : 0, l = n ? C.lessons[LANG][n - 1] : null; return l ? l.act.map(function (a, i) { return { key: c.id + "_" + i, t: a }; }) : []; }
+  function nextMission() {
+    S.mis = S.mis || {};
+    for (var n = 1; n <= 6; n++) {
+      var cid = "c" + n, opened = n === 1 || (S.bookP && S.bookP[cid] > 0);
+      if (!opened) continue;
+      var l = C.lessons[LANG][n - 1];
+      for (var i = 0; i < l.act.length; i++) if (!S.mis[cid + "_" + i]) return { cid: cid, key: cid + "_" + i, t: l.act[i], ch: l.t };
+    }
+    return null;
+  }
+  function missionCard() {
+    var m = nextMission(); if (!m) return "";
+    return '<section class="card mission"><span class="eyebrow">' + t("mission_now") + " · " + esc(m.ch) + "</span><p>" + esc(m.t) + '</p><div class="fab-row"><button class="btn btn-ghost" data-mopen="' + m.cid + '">' + t("mission_open") + '</button><button class="btn btn-gold" data-mdone="' + m.key + '">' + t("mission_done") + "</button></div></section>";
+  }
+  function viewLearn(el) {
+    var ed = S.profile.edition || "men", L = C.lessons[LANG];
+    var html = '<header class="top"><div><h1>' + t("tab_learn") + '</h1><div class="sub" style="text-transform:none">' + t("learn_s") + "</div></div></header>";
+    html += '<section class="card book-hero" id="bk"><div class="bk-cover"></div><div class="bk-info"><span class="eyebrow">' + t("book_t") + "</span><h2>The Reconnection Protocol</h2><small>" + t("book_sub_" + ed) + '</small><div id="bk-act"><p class="small muted ai-wait" style="margin:10px 0 0">' + t("book_loading") + "</p></div></div></section>";
+    html += '<div id="bk-ch"></div>' + missionCard();
+    html += '<p class="eyebrow" style="margin:18px 0 8px">' + t("book_lessons") + "</p>" + L.map(function (l, i) { return '<button class="lesson" data-l="' + i + '"><span class="num">' + (i + 1) + "</span><span><small>" + esc(l.s) + "</small><b>" + esc(l.t) + "</b></span>" + (S.read[i] ? '<span class="ok">' + ic("check").replace("<svg", '<svg style="width:20px;height:20px;stroke:var(--gold);fill:none;stroke-width:2.2"') + "</span>" : '<span class="muted">' + ic("chev").replace("<svg", '<svg style="width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8"') + "</span>") + "</button>"; }).join("");
+    el.innerHTML = html;
+    bindMission(el, function () { viewLearn(el); });
+    el.querySelectorAll("[data-l]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var i = +b.dataset.l, l = L[i];
+        sheet('<span class="eyebrow">' + esc(l.s) + "</span><h2>" + esc(l.t) + '</h2><div class="reader-sum">' + l[ed].map(function (p) { return "<p>" + esc(p) + "</p>"; }).join("") + '<p class="eyebrow" style="margin:18px 0 10px">' + t("this_week") + "</p><ul>" + l.act.map(function (a) { return "<li>" + esc(a) + "</li>"; }).join("") + '</ul></div><button class="btn btn-gold" style="margin-top:20px" data-read>' + (S.read[i] ? t("read") + " ✓" : t("mark_read")) + "</button>", function (s, close) {
+          s.querySelector("[data-read]").addEventListener("click", function () { S.read[i] = 1; save(); close(); viewLearn(el); });
+        });
+      });
+    });
+    var act = el.querySelector("#bk-act");
+    getBook(ed).then(function (b) {
+      el.querySelector(".bk-cover").innerHTML = '<img src="' + b.cover + '" alt="">';
+      var pct = bookPct(b), last = S.bookLast && b.chapters.some(function (c) { return c.id === S.bookLast; }) ? S.bookLast : b.chapters[0].id;
+      act.innerHTML = '<div class="bk-prog"><div class="steps-bar"><i style="width:' + pct + '%"></i></div><small>' + pct + " % " + t("book_read") + '</small></div><button class="btn btn-gold" data-cont="' + last + '">' + t(pct ? "book_continue" : "book_start") + "</button>";
+      act.querySelector("[data-cont]").addEventListener("click", function () { openChapter(b, last, function () { viewLearn(el); }); });
+      el.querySelector("#bk-ch").innerHTML = '<section class="card chaps">' + b.chapters.map(function (c, i) {
+        var pc = Math.min(100, Math.round((S.bookP || {})[c.id] || 0)), ms = chapMissions(c), md = ms.filter(function (m) { return (S.mis || {})[m.key]; }).length;
+        return '<button class="chap" data-ch="' + c.id + '"><span class="ring" style="--p:' + pc + '"><b>' + (/^c\d$/.test(c.id) ? c.id.slice(1) : "·") + '</b></span><span><b>' + esc(chapTitle(c)) + "</b><small>" + esc(c.t) + (ms.length ? " · " + md + "/" + ms.length + " missions" : "") + "</small></span>" + ((S.bookDone || {})[c.id] ? '<span class="ok">' + ic("check") + "</span>" : '<span class="pc">' + pc + " %</span>") + "</button>";
+      }).join("") + "</section>";
+      el.querySelectorAll("[data-ch]").forEach(function (x) { x.addEventListener("click", function () { openChapter(b, x.dataset.ch, function () { viewLearn(el); }); }); });
+    }).catch(function (e) {
+      act.innerHTML = '<p class="small muted" style="margin:10px 0 0">' + t(e === "soon" ? "book_soon" : "book_err") + '</p>' + (e === "soon" ? "" : '<button class="btn btn-ghost" id="bk-retry" style="margin-top:10px">' + t("book_get") + "</button>");
+      var rt = act.querySelector("#bk-retry"); if (rt) rt.addEventListener("click", function () { viewLearn(el); });
+    });
+  }
+  function bindMission(el, refresh) {
+    var mo = el.querySelector("[data-mopen]"); if (mo) mo.addEventListener("click", function () { getBook(S.profile.edition || "men").then(function (b) { openChapter(b, mo.dataset.mopen, refresh); }).catch(function () { S.tab = "learn"; save(true); render(); }); });
+    var md = el.querySelector("[data-mdone]"); if (md) md.addEventListener("click", function () { S.mis = S.mis || {}; S.mis[md.dataset.mdone] = dkey(); save(); toast("+20 " + t("lvl_pts")); refresh(); });
+  }
+  function openChapter(b, cid, onClose) {
+    var idx = 0; b.chapters.forEach(function (c, i) { if (c.id === cid) idx = i; });
+    var c = b.chapters[idx], n = /^c\d$/.test(c.id) ? +c.id.slice(1) : 0, ed = S.profile.edition || "men", les = n ? C.lessons[LANG][n - 1] : null;
+    S.bookLast = c.id; S.bookP = S.bookP || {}; S.mis = S.mis || {}; S.bookDone = S.bookDone || {}; save(true);
+    var old = document.querySelector(".reader"); if (old) old.remove();
+    var box = document.createElement("div"); box.className = "reader"; box.setAttribute("role", "dialog");
+    var body = (n ? '<p class="rd-num">Chapter ' + n + "</p>" : "") + '<h1 class="rd-title">' + esc(chapTitle(c)) + '</h1><p class="rd-sub">' + esc(c.t) + "</p>" + divider();
+    if (les) body += '<details class="rd-key" open><summary>' + t("book_key") + "</summary>" + les[ed].map(function (p) { return "<p>" + esc(p) + "</p>"; }).join("") + "</details>" + (t("book_en") ? '<p class="rd-note">' + t("book_en") + "</p>" : "");
+    var first = true;
+    c.blocks.forEach(function (x) {
+      if (x.k === "h") body += divider() + "<h2>" + esc(x.t) + "</h2>";
+      else if (x.k === "p") { body += "<p" + (first ? ' class="drop"' : "") + ">" + esc(x.t) + "</p>"; first = false; }
+      else if (x.k === "li") body += '<p class="li">' + esc(x.t) + "</p>";
+      else if (x.k === "fig") body += '<figure class="' + (x.full ? "full" : "") + '"><img loading="lazy" src="' + x.src + '" width="' + x.w + '" height="' + x.h + '" alt=""></figure>';
+    });
+    var ms = chapMissions(c);
+    if (ms.length) body += divider() + '<section class="rd-missions"><h2>' + t("book_missions") + "</h2>" + ms.map(function (m) { return '<label class="rd-mis"><input type="checkbox" data-mis="' + m.key + '"' + (S.mis[m.key] ? " checked" : "") + "><span>" + esc(m.t) + "</span></label>"; }).join("") + "</section>";
+    body += '<button class="btn btn-gold" id="rd-done" style="margin:22px 0 10px">' + t(S.bookDone[c.id] ? "book_done_ok" : "book_done") + "</button>";
+    if (idx < b.chapters.length - 1) body += '<button class="btn btn-ghost" id="rd-next">' + esc(chapTitle(b.chapters[idx + 1])) + " →</button>";
+    box.innerHTML = '<div class="rd-bar"><button class="icon-btn" data-x aria-label="' + t("book_back") + '">' + ic("left") + '</button><span>' + esc(chapTitle(c)) + '</span><i class="rd-prog"><i></i></i></div><div class="rd-body"><article>' + body + "</article></div>";
+    document.body.appendChild(box);
+    var sc = box.querySelector(".rd-body"), bar = box.querySelector(".rd-prog i"), tmr = null;
+    var pos = (S.bookPos || {})[c.id]; if (pos) setTimeout(function () { sc.scrollTop = pos; }, 50);
+    function track() {
+      var max = sc.scrollHeight - sc.clientHeight, pc = max > 0 ? Math.round(sc.scrollTop / max * 100) : 100;
+      bar.style.width = pc + "%";
+      if (pc > (S.bookP[c.id] || 0)) S.bookP[c.id] = pc;
+      S.bookPos = S.bookPos || {}; S.bookPos[c.id] = sc.scrollTop;
+      clearTimeout(tmr); tmr = setTimeout(function () { save(true); }, 600);
+    }
+    sc.addEventListener("scroll", track, { passive: true }); setTimeout(track, 120);
+    function close() { save(); box.remove(); if (onClose) onClose(); }
+    box.querySelector("[data-x]").addEventListener("click", close);
+    box.querySelectorAll("[data-mis]").forEach(function (cb) { cb.addEventListener("change", function () { if (cb.checked) { S.mis[cb.dataset.mis] = dkey(); toast("+20 " + t("lvl_pts")); } else delete S.mis[cb.dataset.mis]; save(); }); });
+    box.querySelector("#rd-done").addEventListener("click", function () { if (!S.bookDone[c.id]) { S.bookDone[c.id] = dkey(); toast("+30 " + t("lvl_pts")); } S.bookP[c.id] = 100; save(); this.textContent = t("book_done_ok"); });
+    var nx = box.querySelector("#rd-next"); if (nx) nx.addEventListener("click", function () { save(); box.remove(); openChapter(b, b.chapters[idx + 1].id, onClose); });
+  }
+  function divider() { return '<div class="rd-div" aria-hidden="true"><i></i><svg viewBox="0 0 24 24"><path d="M12 3c2 3 2 6 0 9-2-3-2-6 0-9zM12 12c3-1 6 0 8 2-3 1-6 0-8-2zM12 12c-3-1-6 0-8 2 3 1 6 0 8-2zM12 12v9"/></svg><i></i></div>'; }
+
+  /* =================== the voice coach ("Jarvis") =================== */
+  function coachCtx(step) {
+    var k = dkey(), d = day(k), p = S.profile, ci = cycleInfo();
+    return { name: p.name, edition: p.edition, goal: t("g_" + p.goal), time: new Date().toTimeString().slice(0, 5), phase: ci ? t("phase_" + ci.phase) + " (" + ci.day + "/" + ci.len + ")" : "",
+      habits: HABITS.filter(function (h) { return d.h[h]; }).map(HN).join(", "), todo: HABITS.filter(function (h) { return !d.h[h]; }).map(HN).join(", "),
+      water: d.w + "/" + (p.water || 8), steps: d.st || 0, sleep: sleepHours(d) ? sleepHours(d) + " h" : "?", energy: d.e || "?",
+      meals: (d.meals || []).map(function (m) { return (m.name || t("m_" + m.type)) + (m.kcal ? " " + m.kcal + " kcal" : ""); }).join("; "), step: step || "" };
+  }
+  function coach(mode) {
+    var p = S.profile, d = day(dkey()), msgs = [], step = 0, busy = false;
+    var old = document.querySelector(".coach"); if (old) old.remove();
+    var box = document.createElement("div"); box.className = "coach"; box.setAttribute("role", "dialog");
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    box.innerHTML = '<div class="co-bar"><button class="icon-btn" data-x aria-label="' + t("book_back") + '">' + ic("left") + '</button><span><b>INNÉ</b><small>' + t("co_t") + '</small></span><span class="co-orb"></span></div><div class="co-list" aria-live="polite"></div><div class="co-quick"></div>' +
+      '<form class="co-in"><input class="input" maxlength="400" placeholder="' + esc(t("co_ph")) + '"><button type="button" class="co-mic" aria-label="' + t("co_mic") + '">' + ic("mic") + '</button><button type="submit" class="co-send" aria-label="' + t("co_send") + '">' + ic("send") + "</button></form>";
+    document.body.appendChild(box);
+    var list = box.querySelector(".co-list"), quick = box.querySelector(".co-quick"), inp = box.querySelector("input"), orb = box.querySelector(".co-orb");
+    function bubble(role, text) { var b = document.createElement("div"); b.className = "co-msg " + role; b.textContent = text; list.appendChild(b); list.scrollTop = list.scrollHeight; return b; }
+    function speakIt(text) { orb.classList.add("on"); speakTTS(text); var w = setInterval(function () { if (!("speechSynthesis" in window) || !speechSynthesis.speaking) { orb.classList.remove("on"); clearInterval(w); } }, 400); }
+    function botSay(text, noStore) { bubble("bot", text); if (!noStore) msgs.push({ role: "assistant", content: text }); speakIt(text); }
+    function quickBtns(arr) { quick.innerHTML = arr.map(function (a, i) { return '<button type="button" class="btn ' + (i ? "btn-ghost" : "btn-gold") + '" data-q="' + i + '">' + esc(a[0]) + "</button>"; }).join(""); quick.querySelectorAll("[data-q]").forEach(function (b) { b.addEventListener("click", function () { quick.innerHTML = ""; arr[+b.dataset.q][1](); }); }); }
+    function ask(text) {
+      if (!text || busy) return; busy = true; bubble("me", text); msgs.push({ role: "user", content: text });
+      var wait = bubble("bot wait", "…");
+      fetch("/api/app/coach", { method: "POST", headers: { "content-type": "application/json", "x-app-token": S.auth.token }, body: JSON.stringify({ lang: LANG, messages: msgs, ctx: coachCtx(mode === "routine" ? (step >= 3 ? "breakfast advice" : "morning routine") : mode) }) })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok || !j.ok) throw (j.error || "ai"); return j; }); })
+        .then(function (j) { wait.remove(); botSay(j.reply); if (mode === "routine" && step >= 3) quickBtns([[t("rev_close"), function () { botSay(tpl(t("rt_end"), { name: p.name })); }]]); })
+        .catch(function (e) { wait.remove(); bubble("bot", t(e === "limit" ? "co_limit" : "co_err")); msgs.pop(); })
+        .then(function () { busy = false; });
+    }
+    box.querySelector("form").addEventListener("submit", function (e) { e.preventDefault(); var v = inp.value.trim(); inp.value = ""; ask(v); });
+    var mic = box.querySelector(".co-mic"), rec = null;
+    mic.addEventListener("click", function () {
+      try { speechSynthesis.cancel(); } catch (e) {}
+      if (!SR) { toast(t("co_nomic")); inp.focus(); return; }
+      if (rec) { rec.stop(); return; }
+      rec = new SR(); rec.lang = LANG === "fr" ? "fr-FR" : "en-GB"; rec.interimResults = true; rec.continuous = false;
+      var finalText = ""; mic.classList.add("on"); inp.placeholder = t("co_listen");
+      rec.onresult = function (ev) { var s = ""; for (var i = 0; i < ev.results.length; i++) s += ev.results[i][0].transcript; inp.value = s; if (ev.results[ev.results.length - 1].isFinal) finalText = s; };
+      rec.onerror = function () {}; rec.onend = function () { mic.classList.remove("on"); inp.placeholder = t("co_ph"); rec = null; var v = (finalText || inp.value).trim(); if (v) { inp.value = ""; ask(v); } };
+      rec.start();
+    });
+    box.querySelector("[data-x]").addEventListener("click", function () { try { speechSynthesis.cancel(); } catch (e) {} if (rec) rec.abort(); box.remove(); render(); });
+    // opening line
+    var h = new Date().getHours(), hh = new Date().getHours() + (LANG === "fr" ? " h " + String(new Date().getMinutes()).padStart(2, "0") : ":" + String(new Date().getMinutes()).padStart(2, "0"));
+    if (mode === "routine") {
+      step = 1; botSay(tpl(t("rt_1"), { name: p.name, h: hh }));
+      quickBtns([[t("rt_done"), function () { d.h.light = 1; save(); step = 2; botSay(t("rt_2")); quickBtns([[t("rt_done"), function () { d.w = (d.w || 0) + 1; if (d.w >= (p.water || 8)) d.h.water = 1; save(); step = 3; botSay(t("rt_3")); }], [t("rt_skip"), function () { step = 3; botSay(t("rt_3")); }]]); }],
+        [t("rt_skip"), function () { step = 2; botSay(t("rt_2")); quickBtns([[t("rt_done"), function () { d.w = (d.w || 0) + 1; save(); step = 3; botSay(t("rt_3")); }], [t("rt_skip"), function () { step = 3; botSay(t("rt_3")); }]]); }]]);
+    } else if ((h >= 11 && h < 14) || (h >= 18 && h < 21)) botSay(tpl(t("co_meal"), { name: p.name }));
+    else botSay(tpl(t("co_hello"), { name: p.name }));
+  }
+
+  /* =================== night mode: soft music then voice =================== */
+  var night = null;
+  function nightCard() {
+    return '<section class="card"><h2>' + t("nm_t") + '</h2><p class="small muted" style="margin:0 0 12px">' + t("nm_d") + '</p><div class="row between" style="gap:12px"><label class="field" style="flex:1;margin:0"><span>' + t("nm_at") + '</span><input type="time" id="nm-at" value="' + (S.nightAt || S.profile.wake || "07:00") + '"></label><button class="btn btn-gold" id="nm-go" style="width:auto;align-self:flex-end">' + t("nm_go") + "</button></div></section>";
+  }
+  function startNight(at) {
+    var AC = window.AudioContext || window.webkitAudioContext, ac = AC ? new AC() : null;
+    if (ac && ac.resume) ac.resume();
+    try { var u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}
+    S.nightAt = at; save(true);
+    var box = document.createElement("div"); box.className = "night";
+    box.innerHTML = '<div class="nt-clock">--:--</div><div class="nt-at">' + tpl(t("nm_screen"), { h: at }) + '</div><p class="nt-tip">' + t("nm_tip") + '</p><p class="nt-warn" hidden>' + t("nm_nolock") + '</p><div class="nt-act" hidden><button class="btn btn-gold" data-up>' + t("nm_up") + '</button><button class="btn btn-ghost" data-snooze>' + t("nm_snooze") + '</button></div><button class="btn btn-ghost nt-stop" data-stop>' + t("nm_stop") + "</button>";
+    document.body.appendChild(box);
+    var lock = null, fired = false, target = at, music = null;
+    function getLock() { if ("wakeLock" in navigator) navigator.wakeLock.request("screen").then(function (l) { lock = l; }).catch(function () { box.querySelector(".nt-warn").hidden = false; }); else box.querySelector(".nt-warn").hidden = false; }
+    getLock();
+    function vis() { if (document.visibilityState === "visible" && night) getLock(); }
+    document.addEventListener("visibilitychange", vis);
+    function tick() {
+      var n = new Date(), hm2 = String(n.getHours()).padStart(2, "0") + ":" + String(n.getMinutes()).padStart(2, "0");
+      box.querySelector(".nt-clock").textContent = hm2;
+      if (!fired && hm2 === target) { fired = true; ring(); }
+    }
+    var iv = setInterval(tick, 5000); tick();
+    function ring() {
+      box.classList.add("ringing"); box.querySelector(".nt-act").hidden = false;
+      music = softMusic(ac);
+      setTimeout(function () {
+        if (!night) return; if (music) music.duck(true);
+        var n = new Date(), hs = n.getHours() + (LANG === "fr" ? " heures " + (n.getMinutes() ? n.getMinutes() : "") : ":" + String(n.getMinutes()).padStart(2, "0"));
+        speakTTS(tpl(t("nm_say"), { h: hs, name: S.profile.name || "" }));
+        setTimeout(function () { if (music) music.duck(false); }, 9000);
+      }, 22000);
+    }
+    function stop() { clearInterval(iv); document.removeEventListener("visibilitychange", vis); if (lock) lock.release().catch(function () {}); if (music) music.stop(); try { speechSynthesis.cancel(); } catch (e) {} box.remove(); night = null; }
+    box.querySelector("[data-stop]").addEventListener("click", stop);
+    box.querySelector("[data-up]").addEventListener("click", function () { stop(); coach("routine"); });
+    box.querySelector("[data-snooze]").addEventListener("click", function () {
+      if (music) music.stop(); music = null; try { speechSynthesis.cancel(); } catch (e) {}
+      var n = new Date(Date.now() + 5 * 60000); target = String(n.getHours()).padStart(2, "0") + ":" + String(n.getMinutes()).padStart(2, "0"); fired = false;
+      box.classList.remove("ringing"); box.querySelector(".nt-act").hidden = true; box.querySelector(".nt-at").textContent = tpl(t("nm_screen"), { h: target });
+    });
+    night = { stop: stop };
+  }
+  /* gentle generated music: warm pad + slow bell arpeggio, fading in over ~20 s (no audio file needed) */
+  function softMusic(ac) {
+    if (!ac) return null;
+    var master = ac.createGain(); master.gain.value = 0.0001; master.connect(ac.destination);
+    var now = ac.currentTime; master.gain.exponentialRampToValueAtTime(0.22, now + 20);
+    var pad = [220, 277.18, 329.63, 440], oscs = [];
+    pad.forEach(function (f, i) { var o = ac.createOscillator(), g = ac.createGain(); o.type = "sine"; o.frequency.value = f; o.detune.value = (i - 1.5) * 4; g.gain.value = 0.12; o.connect(g); g.connect(master); o.start(); oscs.push(o); });
+    var notes = [440, 554.37, 659.25, 880, 659.25, 554.37], ni = 0;
+    var arp = setInterval(function () {
+      var o = ac.createOscillator(), g = ac.createGain(), t0 = ac.currentTime; o.type = "triangle"; o.frequency.value = notes[ni++ % notes.length];
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.18, t0 + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 2.4);
+      o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + 2.5);
+    }, 1400);
+    return {
+      duck: function (on) { var t0 = ac.currentTime; master.gain.cancelScheduledValues(t0); master.gain.setValueAtTime(master.gain.value, t0); master.gain.linearRampToValueAtTime(on ? 0.05 : 0.22, t0 + 1); },
+      stop: function () { clearInterval(arp); var t0 = ac.currentTime; master.gain.cancelScheduledValues(t0); master.gain.setValueAtTime(master.gain.value, t0); master.gain.linearRampToValueAtTime(0.0001, t0 + 1.2); setTimeout(function () { oscs.forEach(function (o) { try { o.stop(); } catch (e) {} }); }, 1400); },
+    };
+  }
+
+  /* =================== Health import (iPhone Shortcut) =================== */
+  function healthCard() {
+    var last = S.hk && S.hk.last ? new Date(S.hk.last).toLocaleString(LANG === "fr" ? "fr-FR" : "en-GB", { dateStyle: "short", timeStyle: "short" }) : null;
+    var lastDay = S.hk && S.hk.day ? S.days[S.hk.day] : null;
+    return '<section class="card"><h2>' + t("hk_t") + '</h2><p class="small muted" style="margin:0 0 12px">' + t("hk_d") + '</p><div class="field"><span>' + t("hk_key") + '</span><div class="hk-key"><code>' + esc((S.auth && S.auth.token) || "") + '</code><button class="btn btn-ghost" id="hk-copy" style="width:auto">' + t("hk_copy") + "</button></div></div>" +
+      '<p class="small" style="margin:10px 0 0">' + t("hk_last") + " : " + (last ? last + (lastDay ? " · " + (lastDay.st || 0).toLocaleString(LANG === "fr" ? "fr-FR" : "en-GB") + " pas" + (lastDay.slh ? " · " + String(lastDay.slh).replace(".", ",") + " h" : "") : "") : t("hk_none")) + "</p></section>" + guideCard("hk_steps", "hk_guide");
+  }
+  function pullHealth() {
+    if (!S.auth) return Promise.resolve();
+    return fetch("/api/app/health", { headers: { "x-app-token": S.auth.token } }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.health) return; var changed = false, lastAt = S.hk && S.hk.last, lastDay = S.hk && S.hk.day;
+      Object.keys(j.health).forEach(function (k) {
+        var e = j.health[k], d = day(k);
+        if (e.st != null && e.st > (d.st || 0)) { d.st = e.st; if (e.st >= 7000) d.h.move = 1; changed = true; }
+        if (e.sl && d.slh !== e.sl) { d.slh = e.sl; changed = true; }
+        if (e.at && (!lastAt || e.at > lastAt)) { lastAt = e.at; lastDay = k; }
+      });
+      S.hk = { last: lastAt, day: lastDay };
+      if (changed) save(); else save(true);
+    }).catch(function () {});
+  }
+
   /* ---------- start ---------- */
   render();
-  if (S.auth && !S.auth.revoked) dueVoice();
+  if (S.auth && !S.auth.revoked) { dueVoice(); if (S.profile.done) { duePeriodReviews(); pullHealth().then(function () { if (S.tab === "today" && !document.querySelector(".sheet-bg,.coach,.reader,.night")) render(); }); } }
   if (S.auth && !S.auth.revoked) {
     fetch("/api/app/status", { headers: { "x-app-token": S.auth.token } }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.revoked) { S.auth.revoked = true; save(true); render(); } else if (S.profile.done) sync();

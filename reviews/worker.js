@@ -45,6 +45,11 @@ async function route(request, env, url) {
   if (p === "/api/app/push" && m === "POST") return appPush(request, env);
   if (p === "/api/app/ask" && m === "POST") return appAsk(request, env);
   if (p === "/api/app/photo" && m === "POST") return appPhoto(request, env);
+  if (p === "/api/app/coach" && m === "POST") return appCoach(request, env);
+  if (p === "/api/app/health" && m === "POST") return appHealthIn(request, env);
+  if (p === "/api/app/health" && m === "GET") return appHealthOut(request, env);
+  const bk = p.match(/^\/api\/app\/book\/(men|women)$/);
+  if (bk && m === "GET") return appBook(request, env, bk[1]);
   if (p === "/api/app/photo/delete" && m === "POST") return appPhotoDelete(request, env);
   if (p.startsWith("/api/admin/")) {
     const auth = await checkAdmin(request, env);
@@ -65,6 +70,9 @@ async function route(request, env, url) {
     if (am && m === "POST") return appAction(request, env, Number(am[1]));
     const pm = p.match(/^\/api\/admin\/app\/(\d+)\/photo\/(m_[a-z0-9]{4,24})$/);
     if (pm && m === "GET") return adminPhoto(env, Number(pm[1]), pm[2]);
+    const abk = p.match(/^\/api\/admin\/book\/(men|women)$/);
+    if (abk && m === "PUT") return bookUpload(request, env, abk[1]);
+    if (p === "/api/admin/book" && m === "GET") return bookStatus(env);
     const gm = p.match(/^\/api\/admin\/guides\/(women|men)$/);
     if (gm && m === "PUT") return guideUpload(request, env, gm[1]);
     if (gm && m === "GET") return guideDownload(env, gm[1]);
@@ -364,7 +372,14 @@ async function appPush(request, env) {
 }
 
 /* ---------- INNÉ app: meal estimate and "should I eat this?" (Workers AI) ---------- */
-const ASK_PER_DAY = 40;
+const ASK_PER_DAY = 80;
+async function useAsk(env, c) {
+  const today = new Date().toISOString().slice(0, 10);
+  const used = c.ask_day === today ? (c.ask_n || 0) : 0;
+  if (used >= ASK_PER_DAY) return false;
+  await env.DB.prepare("UPDATE app_clients SET ask_day = ?, ask_n = ? WHERE id = ?").bind(today, used + 1, c.id).run();
+  return true;
+}
 async function appAsk(request, env) {
   const c = await appClientByToken(request, env);
   if (!c) return json({ error: "auth" }, 401);
@@ -375,10 +390,7 @@ async function appAsk(request, env) {
   const image = typeof b.image === "string" && /^data:image\/(jpeg|png|webp);base64,/.test(b.image) ? b.image : null;
   const text = clean(b.text, 300);
   if (!image && !text) return json({ error: "empty" }, 400);
-  const today = new Date().toISOString().slice(0, 10);
-  const used = c.ask_day === today ? (c.ask_n || 0) : 0;
-  if (used >= ASK_PER_DAY) return json({ error: "limit" }, 429);
-  await env.DB.prepare("UPDATE app_clients SET ask_day = ?, ask_n = ? WHERE id = ?").bind(today, used + 1, c.id).run();
+  if (!(await useAsk(env, c))) return json({ error: "limit" }, 429);
   if (!env.AI) return json({ error: "ai" }, 503);
 
   const lang = b.lang === "en" ? "English" : "French";
@@ -470,4 +482,94 @@ async function wipePhotos(env, id) {
     if (l.objects.length) await env.PHOTOS.delete(l.objects.map((o) => o.key));
     cursor = l.truncated ? l.cursor : undefined;
   } while (cursor);
+}
+
+/* ---------- INNÉ app: the guide inside the app (book package stored privately in R2, readable with an app code) ---------- */
+const BOOK_KEY = (v) => "app-book-" + v + ".json";
+async function bookUpload(request, env, v) {
+  if (!env.GUIDES) return json({ error: "no_storage" }, 500);
+  const len = Number(request.headers.get("content-length") || 0);
+  if (!len || len > 30 * 1024 * 1024) return json({ error: "size" }, 400);
+  const txt = await request.text();
+  let ok = false;
+  try { const j = JSON.parse(txt); ok = j && j.v === 1 && j.ed === v && Array.isArray(j.chapters); } catch (e) {}
+  if (!ok) return json({ error: "not_book" }, 400);
+  await env.GUIDES.put(BOOK_KEY(v), txt, { httpMetadata: { contentType: "application/json" } });
+  return json({ ok: true, size: txt.length });
+}
+async function bookStatus(env) {
+  const out = {};
+  for (const v of ["women", "men"]) { const o = env.GUIDES ? await env.GUIDES.head(BOOK_KEY(v)) : null; out[v] = o ? { size: o.size, uploaded: o.uploaded } : null; }
+  return json(out);
+}
+async function appBook(request, env, v) {
+  const c = await appClientByToken(request, env);
+  if (!c) return json({ error: "auth" }, 401);
+  if (c.revoked) return json({ error: "revoked" }, 403);
+  const o = env.GUIDES ? await env.GUIDES.get(BOOK_KEY(v)) : null;
+  if (!o) return json({ error: "not_found" }, 404);
+  return new Response(o.body, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "private, no-store" } });
+}
+
+/* ---------- INNÉ app: "Jarvis" coach conversation ---------- */
+async function appCoach(request, env) {
+  const c = await appClientByToken(request, env);
+  if (!c) return json({ error: "auth" }, 401);
+  if (c.revoked) return json({ error: "revoked" }, 403);
+  const b = await body(request, 60000);
+  if (!b || !Array.isArray(b.messages) || !b.messages.length) return json({ error: "invalid" }, 400);
+  if (!(await useAsk(env, c))) return json({ error: "limit" }, 429);
+  if (!env.AI) return json({ error: "ai" }, 503);
+  const fr = b.lang !== "en";
+  const x = b.ctx || {};
+  const ctx = [
+    "First name: " + clean(x.name, 30), "Edition: " + (x.edition === "women" ? "women (cycle syncing)" : "men (human performance)"),
+    "Goal: " + clean(x.goal, 40), "Local time: " + clean(x.time, 20), "Cycle phase: " + clean(x.phase, 40),
+    "Today: habits done " + clean(x.habits, 200) + "; habits not done yet " + clean(x.todo, 200) + "; water " + clean(x.water, 20) + "; steps " + clean(x.steps, 20) + "; last night sleep " + clean(x.sleep, 20) + "; energy " + clean(x.energy, 10) + "/5",
+    "Meals logged today: " + clean(x.meals, 400), "Routine step: " + clean(x.step, 60),
+  ].join("\n");
+  const sys = "You are INNÉ, the personal voice coach of Kenji Behary's INNÉ method, like a kind Jarvis that is always with the user. " +
+    "INNÉ's method (from Kenji's book The Reconnection Protocol): follow your natural rhythm; morning daylight to set the circadian clock; a big glass of water on waking; real, whole, natural food with protein, plants and fruit; walking about 7,000 steps; strength or mobility training adapted to energy (and to the menstrual cycle for women); nature; screens off and soft light 1 h before bed; regular sleep. " +
+    "Speak " + (fr ? "French, using 'tu'" : "English") + ". Your answers are read aloud: 1 to 4 short sentences, warm, concrete and encouraging, no lists, no emojis, no markdown. " +
+    "Explain the why in simple words when useful (circadian rhythm, hydration after the night, glycogen, protein, magnesium, blood sugar). When the user lists foods, pick the best option and say why. " +
+    "Never diagnose, never give medical treatment or doses; for pain, illness or medication, advise seeing a doctor. If asked something unrelated to health and daily habits, answer briefly and bring it back to the day.\n\nContext:\n" + ctx;
+  const msgs = [{ role: "system", content: sys }];
+  for (const m of b.messages.slice(-12)) {
+    const role = m.role === "assistant" ? "assistant" : "user";
+    const content = clean(m.content, 800);
+    if (content) msgs.push({ role, content });
+  }
+  try {
+    const r = await env.AI.run("@cf/meta/llama-4-scout-17b-16e-instruct", { messages: msgs, max_tokens: 260, temperature: 0.5 });
+    const reply = clean(r && r.response != null ? (typeof r.response === "string" ? r.response : JSON.stringify(r.response)) : "", 1200).replace(/[*#_`]/g, "");
+    if (!reply) return json({ error: "ai" }, 502);
+    return json({ ok: true, reply });
+  } catch (e) { return json({ error: "ai" }, 502); }
+}
+
+/* ---------- INNÉ app: steps and sleep sent by an iPhone Shortcut (Health / Apple Watch) ---------- */
+function num(v) { const s = String(v == null ? "" : v).replace(",", ".").replace(/[^0-9.]/g, ""); const n = parseFloat(s); return isFinite(n) ? n : null; }
+async function appHealthIn(request, env) {
+  const b = await body(request, 4000);
+  if (!b) return json({ error: "invalid" }, 400);
+  const tok = String(b.k || request.headers.get("x-app-token") || "");
+  if (tok.length < 20) return json({ error: "auth" }, 401);
+  const c = await env.DB.prepare("SELECT id, revoked, tz, health FROM app_clients WHERE token = ?").bind(tok).first();
+  if (!c) return json({ error: "auth" }, 401);
+  if (c.revoked) return json({ error: "revoked" }, 403);
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || "")) ? b.date : localNow(c.tz).date;
+  let h = {}; try { h = JSON.parse(c.health || "{}"); } catch (e) {}
+  const e = h[day] || {};
+  const st = num(b.steps); if (st != null && st >= 0 && st < 200000) e.st = Math.round(st);
+  let sl = num(b.sleep); if (sl != null && sl > 0) { if (sl > 1440) sl = sl / 3600; else if (sl > 24) sl = sl / 60; if (sl <= 16) e.sl = Math.round(sl * 10) / 10; }
+  e.at = now(); h[day] = e;
+  const keep = Object.keys(h).sort().slice(-21); const out = {}; keep.forEach((k) => (out[k] = h[k]));
+  await env.DB.prepare("UPDATE app_clients SET health = ? WHERE id = ?").bind(JSON.stringify(out), c.id).run();
+  return json({ ok: true, date: day, steps: e.st ?? null, sleep: e.sl ?? null });
+}
+async function appHealthOut(request, env) {
+  const c = await appClientByToken(request, env);
+  if (!c) return json({ error: "auth" }, 401);
+  let h = {}; try { h = JSON.parse(c.health || "{}"); } catch (e) {}
+  return json({ ok: true, health: h });
 }

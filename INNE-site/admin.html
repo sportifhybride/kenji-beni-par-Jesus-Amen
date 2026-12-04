@@ -138,6 +138,13 @@
         <div class="guide-row" data-v="men"><div><b>Guide Homme</b><div class="note gs"></div></div><label class="btn btn-solid">Déposer le PDF<input type="file" accept="application/pdf" hidden></label><button type="button" class="btn btn-ink gdl">Télécharger</button></div>
         <p id="g-msg" hidden></p>
       </section>
+      <section class="adm-card">
+        <h2>Guide dans l'appli</h2>
+        <p class="note">Version lecture du guide pour l'appli (fichiers « INNE-livre-appli-femme.json » et « INNE-livre-appli-homme.json » envoyés par Victor). Rangée en privé : seuls les clients avec un code d'appli peuvent la lire.</p>
+        <div class="book-row guide-row" data-v="women"><div><b>Livre appli Femme</b><div class="note bs"></div></div><label class="btn btn-solid">Déposer le fichier<input type="file" accept="application/json,.json" hidden></label><span></span></div>
+        <div class="book-row guide-row" data-v="men"><div><b>Livre appli Homme</b><div class="note bs"></div></div><label class="btn btn-solid">Déposer le fichier<input type="file" accept="application/json,.json" hidden></label><span></span></div>
+        <p id="b-msg" hidden></p>
+      </section>
     </div>
 
     <div id="view-settings" hidden>
@@ -313,7 +320,7 @@
   var HABN = {light:"Lumière du matin",water:"Hydratation",move:"Bouger",train:"Entraînement",nourish:"Repas vrais",nature:"Nature",screens:"Écrans coupés",sleep:"Coucher à l'heure"};
   var GOALS = {energy:"Plus d'énergie",fat:"Perdre du gras",strength:"Gagner en force",sleep:"Mieux dormir",balance:"Se sentir mieux"};
   function dk(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
-  function sleepH(x){if(!x||!x.bed||!x.wake)return null;var b=x.bed.split(":"),w=x.wake.split(":"),m=(+w[0]*60+ +w[1])-(+b[0]*60+ +b[1]);if(m<=0)m+=1440;return Math.round(m/6)/10;}
+  function sleepH(x){if(!x)return null;if(!x.bed||!x.wake)return x.slh||null;var b=x.bed.split(":"),w=x.wake.split(":"),m=(+w[0]*60+ +w[1])-(+b[0]*60+ +b[1]);if(m<=0)m+=1440;return Math.round(m/6)/10;}
   function chart(pts){if(pts.length<2)return el("p","empty","Pas encore assez de données.");var W=600,H=140,pl=34,pr=8,pt=10,pb=22,ys=pts.map(function(p){return p[1];}),mn=Math.min.apply(null,ys),mx=Math.max.apply(null,ys);if(mx===mn){mx+=1;mn-=1;}
     var X=function(i){return pl+i*(W-pl-pr)/(pts.length-1);},Y=function(v){return pt+(mx-v)*(H-pt-pb)/(mx-mn);};
     var ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 "+W+" "+H);svg.setAttribute("class","chart");
@@ -358,6 +365,9 @@
       if (!d) { box.appendChild(el("p","empty","Cette personne ne partage pas ses progrès.")); return; }
       var p = d.profile || {}, days = d.days || {};
       box.appendChild(el("h2", "", (p.name || c.label || "") + " — " + (p.edition === "women" ? "Femme" : "Homme")));
+      var LV = ["Graine","Germe","Pousse","Jeune plant","Arbuste","Jeune arbre","Arbre","Arbre INNÉ"], g = d.game || {}, bk = d.book || {};
+      var chapsDone = Object.keys(bk.done || {}).length, misDone = Object.keys(bk.mis || {}).length;
+      box.appendChild(el("p", "note", "Niveau : " + (LV[g.lvl] || "Graine") + " · " + (g.xp || 0) + " pts" + ((g.titles||[]).length ? " · titres : " + g.titles.length : "") + " · guide : " + chapsDone + " chapitre(s) terminé(s), " + misDone + " mission(s) faite(s)"));
       box.appendChild(el("p", "note", "Objectif : " + (GOALS[p.goal] || "—") + " · réveil " + (p.wake || "—") + " · coucher " + (p.bed || "—") + " · eau " + (p.water || "—") + " verres · partage accepté le " + fmt(c.consent_at)));
       var last14 = []; for (var i = 13; i >= 0; i--) { var dt = new Date(); dt.setDate(dt.getDate() - i); last14.push(dk(dt)); }
       var last7 = last14.slice(7), hab = 0, sl = [], en = [], trn = 0;
@@ -367,13 +377,13 @@
       [[Math.round(hab/(7*HAB.length)*100)+" %","Habitudes (7 j)"],[avg(sl)+" h","Sommeil moyen"],[avg(en)+" /5","Énergie moyenne"],[String(trn),"Séances (7 j)"]].forEach(function(a){ var x = el("div"); x.appendChild(el("b","",a[0])); x.appendChild(el("span","",a[1])); k.appendChild(x); });
       box.appendChild(k);
       var tb = el("table", "days"), hr = el("tr");
-      ["Jour","Sommeil","Énergie","Humeur","Habitudes","Eau","Pas","Séances","Repas","Kcal"].forEach(function(h){ hr.appendChild(el("th","",h)); }); tb.appendChild(hr);
+      ["Jour","Sommeil","Énergie","Humeur","Habitudes","Eau","Pas","Réseaux","Séances","Repas","Kcal"].forEach(function(h){ hr.appendChild(el("th","",h)); }); tb.appendChild(hr);
       last14.slice().reverse().forEach(function (k) {
         var x = days[k], tr = el("tr"); var dd = new Date(k + "T12:00:00");
         tr.appendChild(el("td","",dd.toLocaleDateString("fr-FR",{weekday:"short",day:"numeric",month:"short"})));
-        if (!x) { for (var j=0;j<9;j++) tr.appendChild(el("td","","·")); tb.appendChild(tr); return; }
+        if (!x) { for (var j=0;j<10;j++) tr.appendChild(el("td","","·")); tb.appendChild(tr); return; }
         var s = sleepH(x);
-        [s ? String(s).replace(".",",")+" h" : "–", x.e || "–", x.m || "–", HAB.filter(function(h){return x.h && x.h[h];}).length + "/" + HAB.length, x.w || 0, x.st ? Number(x.st).toLocaleString("fr-FR") : "–", (x.tr||[]).map(function(t){return t.min+" min";}).join(", ") || "–", (x.meals||[]).length, (x.meals||[]).reduce(function(a,m){return a+(+m.kcal||0);},0) || "–"].forEach(function(v){ tr.appendChild(el("td","",String(v))); });
+        [s ? String(s).replace(".",",")+" h" : "–", x.e || "–", x.m || "–", HAB.filter(function(h){return x.h && x.h[h];}).length + "/" + HAB.length, x.w || 0, x.st ? Number(x.st).toLocaleString("fr-FR") : "–", ({20:"< 30 min",45:"30–60 min",75:"1 h–1 h 30",120:"> 1 h 30"})[x.sm] || "–", (x.tr||[]).map(function(t){return t.min+" min";}).join(", ") || "–", (x.meals||[]).length, (x.meals||[]).reduce(function(a,m){return a+(+m.kcal||0);},0) || "–"].forEach(function(v){ tr.appendChild(el("td","",String(v))); });
         tb.appendChild(tr);
       });
       var wrap = el("div"); wrap.style.overflowX = "auto"; wrap.appendChild(tb); box.appendChild(wrap);
@@ -401,7 +411,7 @@
           box.appendChild(grid);
         });
       }
-      var crs = []; last14.slice().reverse().forEach(function(k){ ((days[k]||{}).cr||[]).forEach(function(c){ crs.push(k.split("-").reverse().slice(0,2).join("/") + " " + (c.t||"") + " · " + (c.q || "—") + " → " + (VERD[c.v] || c.v)); }); });
+      var crs = []; last14.slice().reverse().forEach(function(k){ ((days[k]||{}).cr||[]).forEach(function(c){ crs.push(k.split("-").reverse().slice(0,2).join("/") + " " + (c.t||"") + " · " + (c.q || "—") + " → " + (VERD[c.v] || c.v) + (c.res === "pass" ? " · a résisté ✓" : c.res === "take" ? " · l'a pris" : "")); }); });
       if (crs.length) { box.appendChild(el("h2","", "Ses envies")); crs.slice(0,20).forEach(function(n){ box.appendChild(el("p","note",n)); }); }
       var ms = (d.metrics||[]).filter(function(m){return m.weight;});
       box.appendChild(el("h2","", "Poids")); box.appendChild(chart(ms.map(function(m){ var x=new Date(m.d+"T12:00:00"); return [x.getDate()+"/"+(x.getMonth()+1), m.weight]; })));
@@ -420,14 +430,34 @@
   function mb(n) { return (n / 1048576).toFixed(1).replace(".", ",") + " Mo"; }
   function loadGuides() {
     api("/api/admin/guides").then(function (d) {
-      Array.prototype.forEach.call(document.querySelectorAll(".guide-row"), function (row) {
+      Array.prototype.forEach.call(document.querySelectorAll(".guide-row:not(.book-row)"), function (row) {
         var g = d[row.getAttribute("data-v")], st = row.querySelector(".gs");
         st.textContent = g ? "En ligne — " + (g.name || "PDF") + " · " + mb(g.size) + " · " + fmt(g.uploaded) : "Pas encore déposé";
         row.querySelector(".gdl").hidden = !g;
       });
     }).catch(function () {});
+    api("/api/admin/book").then(function (d) {
+      Array.prototype.forEach.call(document.querySelectorAll(".book-row"), function (row) {
+        var g = d[row.getAttribute("data-v")];
+        row.querySelector(".bs").textContent = g ? "En ligne dans l'appli — " + mb(g.size) + " · " + fmt(g.uploaded) : "Pas encore déposé";
+      });
+    }).catch(function () {});
   }
-  Array.prototype.forEach.call(document.querySelectorAll(".guide-row"), function (row) {
+  Array.prototype.forEach.call(document.querySelectorAll(".book-row"), function (row) {
+    var v = row.getAttribute("data-v"), input = row.querySelector("input[type=file]"), m = $("b-msg");
+    input.addEventListener("change", function () {
+      var f = input.files[0]; if (!f) return;
+      m.hidden = false; m.className = "note"; m.textContent = "Envoi de " + f.name + " (" + mb(f.size) + ")…";
+      fetch("/api/admin/book/" + v, { method: "PUT", headers: { authorization: "Bearer " + pw, "content-type": "application/json" }, body: f })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+          if (res.ok) { m.className = "ok"; m.textContent = "Livre " + (v === "women" ? "Femme" : "Homme") + " en ligne dans l'appli."; loadGuides(); }
+          else { m.className = "err"; m.textContent = res.j.error === "not_book" ? "Ce n'est pas le bon fichier (vérifie Femme / Homme)." : "Erreur, réessaie."; }
+        }).catch(function () { m.className = "err"; m.textContent = "Erreur réseau, réessaie."; })
+        .then(function () { input.value = ""; });
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".guide-row:not(.book-row)"), function (row) {
     var v = row.getAttribute("data-v"), input = row.querySelector("input[type=file]"), m = $("g-msg");
     input.addEventListener("change", function () {
       var f = input.files[0]; if (!f) return;
