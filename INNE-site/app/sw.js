@@ -1,5 +1,5 @@
 /* INNÉ app — offline shell. The API is never cached. */
-const CACHE = "inne-app-v4";
+const CACHE = "inne-app-v5";
 const SHELL = ["./", "index.html", "app.css", "app.js", "content.js", "content2.js", "manifest.webmanifest", "icons/icon-192.png", "icons/tree.png",
   "../fonts/cormorant-garamond-latin-500-normal.woff2", "../fonts/cormorant-garamond-latin-500-italic.woff2", "../fonts/cormorant-garamond-latin-600-normal.woff2",
   "../fonts/manrope-latin-400-normal.woff2", "../fonts/manrope-latin-500-normal.woff2", "../fonts/manrope-latin-600-normal.woff2", "../fonts/manrope-latin-700-normal.woff2"];

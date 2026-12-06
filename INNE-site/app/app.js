@@ -150,8 +150,8 @@
     Object.keys(S.days).forEach(function (k) {
       var d = S.days[k];
       days[k] = { h: d.h, w: d.w, e: d.e, m: d.m, sq: d.sq, bed: d.bed, wake: d.wake,
-        meals: (d.meals || []).map(function (x) { return { type: x.type, tags: x.tags, note: x.note, t: x.t, name: x.name, kcal: x.kcal, p: x.p, c: x.c, f: x.f, photo: x.photo }; }),
-        tr: d.tr || [], cr: d.cr || [], st: d.st || 0, sm: d.sm || 0, slh: d.slh || 0, rv: d.rv || 0 };
+        meals: (d.meals || []).map(function (x) { return { type: x.type, tags: x.tags, note: x.note, t: x.t, name: x.name, kcal: x.kcal, p: x.p, c: x.c, f: x.f, photo: x.photo, voice: x.voice }; }),
+        tr: d.tr || [], cr: d.cr || [], st: d.st || 0, sm: d.sm || 0, slh: d.slh || 0, rv: d.rv || 0, hs: d.hs || {} };
     });
     var p = S.profile;
     var xp = xpTotal();
@@ -176,12 +176,12 @@
     if (upBusy || !S.share || !S.auth) return;
     S.up = S.up || {};
     var ids = [];
-    Object.keys(S.days).forEach(function (k) { (S.days[k].meals || []).forEach(function (m) { if (m.photo && !S.up[m.photo]) ids.push(m.photo); }); });
+    Object.keys(S.days).forEach(function (k) { (S.days[k].meals || []).forEach(function (m) { if (m.photo && !S.up[m.photo]) ids.push(m.photo); if (m.voice && !S.up[m.voice]) ids.push(m.voice); }); });
     if (!ids.length) return;
     upBusy = true;
     var next = function () {
       var id = ids.shift(); if (!id || !S.share) { upBusy = false; return; }
-      pGet(id).then(function (ph) { return ph ? small(ph.data, 900) : null; }).then(function (data) {
+      pGet(id).then(function (ph) { return !ph ? null : id.indexOf("v_") === 0 ? ph.data : small(ph.data, 900); }).then(function (data) {
         if (!data) { S.up[id] = 1; return; }
         return fetch("/api/app/photo", { method: "POST", headers: { "content-type": "application/json", "x-app-token": S.auth.token }, body: JSON.stringify({ id: id, data: data }) })
           .then(function (r) { if (r.ok) S.up[id] = 1; });
@@ -322,6 +322,7 @@
   }
 
   /* ---------- Today ---------- */
+  var habFocus = null, habAnim = false;
   function viewToday(el) {
     var k = dkey(), d = day(k), h = new Date().getHours(), p = S.profile;
     var hello = t(h < 12 ? "hello_m" : h < 18 ? "hello_a" : "hello_e");
@@ -330,8 +331,7 @@
     var tips = (C.tips[LANG].all || []).concat(C.tips[LANG][p.edition] || []);
     var tip = tips[Math.floor(parse(k) / 86400000) % tips.length];
     var html = '<header class="top"><div><h1>' + hello + ", " + esc(p.name) + '</h1><div class="sub">' + fmtDay(k, true) + '</div></div><button class="avatar" data-tab-go="me" aria-label="' + t("tab_me") + '">' + esc((p.name || "?").charAt(0).toUpperCase()) + "</button></header>";
-    html += '<div class="today-top">' + lvlChip() + '<button class="co-btn" data-coach aria-label="' + t("co_t") + '">' + ic("mic") + "<span>" + t("co_t") + "</span></button></div>";
-    if (h < 12 && !d.h.light) html += '<button class="btn btn-gold routine-btn" data-routine>' + ic("light") + t("rt_btn") + "</button>";
+    html += '<div class="today-top solo">' + lvlChip() + "</div>";
     if (h >= 18 && !d.rv) html += '<button class="btn btn-gold routine-btn" data-review>' + ic("sleep") + t("rev_btn") + "</button>";
     if (p.edition === "women") html += cycleCard();
     html += '<section class="card"><h2>' + t("checkin") + "</h2>" +
@@ -340,10 +340,15 @@
       '<div class="scale"><span>' + t("sleep_q") + "</span>" + dots("sq", d.sq) + "</div>" +
       '<div class="small muted" style="margin-top:10px">' + t("slept") + (sleepHours(d) ? " · " + String(sleepHours(d)).replace(".", ",") + " " + t("hours") : "") + '</div><div class="sleep-row"><label class="field"><span>' + t("bed") + '</span><input type="time" data-f="bed" value="' + (d.bed || "") + '"></label><label class="field"><span>' + t("wake") + '</span><input type="time" data-f="wake" value="' + (d.wake || "") + '"></label></div></section>';
     html += '<section class="card"><div class="row between" style="margin-bottom:6px"><div><h2 style="margin:0">' + t("habits_t") + '</h2><div class="streak" style="margin-top:4px">' + ic("flame") + st + " " + (st === 1 ? t("streak1") : t("streak")) + '</div></div><div class="progress-ring"><svg viewBox="0 0 62 62"><circle cx="31" cy="31" r="26" fill="none" style="stroke:rgba(var(--fg-rgb),.1)" stroke-width="6"/><circle cx="31" cy="31" r="26" fill="none" style="stroke:var(--gold)" stroke-width="6" stroke-linecap="round" stroke-dasharray="' + CIRC + '" stroke-dashoffset="' + (CIRC * (1 - pct)) + '"/></svg><b>' + done + "/" + HABITS.length + "</b></div></div>";
-    HABITS.forEach(function (hk) {
-      var tx = C.habitText[LANG][hk];
-      html += '<button type="button" class="habit ' + (d.h[hk] ? "done" : "") + '" data-habit="' + hk + '" aria-pressed="' + (d.h[hk] ? "true" : "false") + '"><span class="ic">' + ic(hk) + "</span><span><b>" + esc(tx[0]) + "</b><small>" + esc(tx[1]) + '</small></span><span class="check">' + ic("check") + "</span></button>";
-    });
+    d.hs = d.hs || {};
+    var pend = HABITS.filter(function (hk) { return !d.h[hk] && !d.hs[hk]; });
+    var cur = habFocus && HABITS.indexOf(habFocus) > -1 ? habFocus : pend[0];
+    html += '<div class="hab-row" role="list">' + HABITS.map(function (hk) { return '<button type="button" role="listitem" class="hb ' + (d.h[hk] ? "done" : d.hs[hk] ? "skip" : "") + (hk === cur ? " cur" : "") + '" data-hfocus="' + hk + '" aria-label="' + esc(C.habitText[LANG][hk][0]) + '">' + ic(hk) + "</button>"; }).join("") + "</div>";
+    if (cur) {
+      var tx = C.habitText[LANG][cur];
+      html += '<div class="hab-card' + (habAnim ? " in" : "") + '"><span class="eyebrow">' + tpl(t("hab_of"), { n: HABITS.indexOf(cur) + 1, t: HABITS.length }) + '</span><div class="hab-main"><span class="ic big">' + ic(cur) + "</span><div><b>" + esc(tx[0]) + "</b><small>" + esc(tx[1]) + '</small></div></div><div class="fab-row"><button type="button" class="btn btn-ghost" data-hans="skip">' + t("hab_skip") + '</button><button type="button" class="btn btn-gold" data-hans="done">' + t("hab_done") + "</button></div></div>";
+    } else html += '<p class="hab-all">' + t("hab_all") + "</p>";
+    habAnim = false;
     html += "</section>";
     var target = p.water || 8, gl = "";
     for (var i = 0; i < target; i++) gl += '<i class="' + (i < d.w ? "on" : "") + '"></i>';
@@ -364,8 +369,13 @@
       });
     });
     el.querySelectorAll("[data-f]").forEach(function (inp) { inp.addEventListener("change", function () { d[inp.dataset.f] = inp.value; save(); viewToday(el); }); });
-    el.querySelectorAll("[data-habit]").forEach(function (b) {
-      b.addEventListener("click", function () { var hk = b.dataset.habit; d.h[hk] = d.h[hk] ? 0 : 1; save(); viewToday(el); });
+    el.querySelectorAll("[data-hfocus]").forEach(function (b) { b.addEventListener("click", function () { habFocus = b.dataset.hfocus; habAnim = true; viewToday(el); }); });
+    el.querySelectorAll("[data-hans]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var hk = el.querySelector(".hb.cur").dataset.hfocus;
+        if (b.dataset.hans === "done") { d.h[hk] = 1; delete d.hs[hk]; } else { d.h[hk] = 0; d.hs[hk] = 1; }
+        habFocus = null; habAnim = true; save(); viewToday(el);
+      });
     });
     el.querySelectorAll("[data-water]").forEach(function (b) {
       b.addEventListener("click", function () { d.w = Math.max(0, Math.min(30, d.w + +b.dataset.water)); d.h.water = d.w >= (p.water || 8) ? 1 : 0; save(); viewToday(el); });
@@ -375,8 +385,6 @@
     var stI = el.querySelector("#steps");
     stI.addEventListener("change", function () { var v = Math.max(0, Math.min(100000, Math.round(+stI.value || 0))); d.st = v; if (v >= 7000) d.h.move = 1; save(); viewToday(el); });
     el.querySelector("[data-lvl]").addEventListener("click", treeSheet);
-    el.querySelector("[data-coach]").addEventListener("click", function () { coach("chat"); });
-    var rtb = el.querySelector("[data-routine]"); if (rtb) rtb.addEventListener("click", function () { coach("routine"); });
     var rvb = el.querySelector("[data-review]"); if (rvb) rvb.addEventListener("click", function () { reviewSheet(function () { viewToday(el); }); });
     bindMission(el, function () { viewToday(el); });
     el.querySelector("[data-crave]").addEventListener("click", function () { craveSheet(function () { viewToday(el); }); });
@@ -410,6 +418,60 @@
     if (kind === "photo") return photoSheet(done);
   }
   function dateField(id) { return '<label class="field"><span>' + t("date") + '</span><input type="date" id="' + id + '" value="' + (presetDate || dkey()) + '" max="' + dkey() + '"></label>'; }
+
+  /* ---------- meal dictation: good-quality recording, live text, manual stop, then a cleaner transcript ---------- */
+  function blobToData(b) { return new Promise(function (res) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.readAsDataURL(b); }); }
+  function dictate(onDone) {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, mr = null, stream = null, chunks = [], finals = "", live = "", running = true, t0 = Date.now(), tick = null, maxT = null;
+    var box = document.createElement("div"); box.className = "recorder"; box.setAttribute("role", "dialog");
+    box.innerHTML = '<div class="rc-in"><div class="rc-mic">' + ic("mic") + '</div><div class="rc-time">0:00</div><p class="rc-hint">' + t("dict_rec") + '</p><textarea class="rc-text" maxlength="1200" placeholder="…"></textarea><div class="rc-act"><button type="button" class="btn btn-gold rc-stop">' + t("dict_stop") + '</button><button type="button" class="btn btn-ghost rc-cancel">' + t("dict_cancel") + "</button></div></div>";
+    document.body.appendChild(box);
+    var ta = box.querySelector(".rc-text"), act = box.querySelector(".rc-act");
+    function cleanup() { running = false; clearInterval(tick); clearTimeout(maxT); try { if (rec) rec.abort(); } catch (e) {} if (stream) stream.getTracks().forEach(function (tr) { tr.stop(); }); }
+    function close() { cleanup(); box.remove(); }
+    box.querySelector(".rc-cancel").addEventListener("click", close);
+    function startRec() {
+      if (!SR) return;
+      rec = new SR(); rec.lang = LANG === "fr" ? "fr-FR" : "en-GB"; rec.continuous = true; rec.interimResults = true;
+      rec.onresult = function (ev) { live = ""; for (var i = ev.resultIndex; i < ev.results.length; i++) { if (ev.results[i].isFinal) finals += ev.results[i][0].transcript + " "; else live += ev.results[i][0].transcript; } ta.value = (finals + live).trim(); ta.scrollTop = ta.scrollHeight; };
+      rec.onerror = function () {}; rec.onend = function () { if (running) { try { rec.start(); } catch (e) {} } };
+      try { rec.start(); } catch (e) {}
+    }
+    navigator.mediaDevices && navigator.mediaDevices.getUserMedia ? navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }).then(function (st) {
+      stream = st;
+      var types = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"], mt = "";
+      if (window.MediaRecorder) { for (var i = 0; i < types.length; i++) if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(types[i])) { mt = types[i]; break; }
+        mr = new MediaRecorder(st, mt ? { mimeType: mt, audioBitsPerSecond: 64000 } : { audioBitsPerSecond: 64000 });
+        mr.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+        mr.start(1000); }
+      startRec();
+      tick = setInterval(function () { var sec = Math.floor((Date.now() - t0) / 1000); box.querySelector(".rc-time").textContent = Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); }, 250);
+      maxT = setTimeout(stop, 180000);
+    }).catch(function () { box.querySelector(".rc-hint").textContent = t("dict_err"); box.querySelector(".rc-stop").hidden = true; box.classList.add("idle"); }) : (box.querySelector(".rc-hint").textContent = t("dict_err"));
+    function stop() {
+      if (!running) return;
+      running = false; clearInterval(tick); clearTimeout(maxT); box.classList.add("idle");
+      try { if (rec) rec.stop(); } catch (e) {}
+      var finish = function (blob) {
+        if (stream) stream.getTracks().forEach(function (tr) { tr.stop(); });
+        var draft = ta.value.trim();
+        act.innerHTML = '<p class="small muted ai-wait" style="margin:0">' + t("dict_polish") + "</p>";
+        var p = blob && blob.size > 2000 ? blobToData(blob) : Promise.resolve(null);
+        p.then(function (audio) {
+          var polish = audio && S.auth && audio.length < 3400000 ? fetch("/api/app/transcribe", { method: "POST", headers: { "content-type": "application/json", "x-app-token": S.auth.token }, body: JSON.stringify({ audio: audio.split(",")[1], mime: blob.type, lang: LANG }) }).then(function (r) { return r.json(); }).then(function (j) { return j && j.ok && j.text ? j.text : ""; }).catch(function () { return ""; }) : Promise.resolve("");
+          return polish.then(function (txt) { return { audio: audio, text: (txt || draft).trim() }; });
+        }).then(function (res) {
+          ta.value = res.text;
+          if (!res.text && !res.audio) { box.querySelector(".rc-hint").textContent = t("dict_empty"); }
+          act.innerHTML = '<button type="button" class="btn btn-gold rc-use">' + t("dict_use") + '</button><button type="button" class="btn btn-ghost rc-cancel2">' + t("dict_cancel") + "</button>";
+          act.querySelector(".rc-use").addEventListener("click", function () { var tx = ta.value.trim(); if (!tx && !res.audio) return close(); box.remove(); onDone({ text: tx, audio: res.audio }); });
+          act.querySelector(".rc-cancel2").addEventListener("click", close);
+        });
+      };
+      if (mr && mr.state !== "inactive") { mr.onstop = function () { finish(new Blob(chunks, { type: mr.mimeType || "audio/webm" })); }; mr.stop(); } else finish(null);
+    }
+    box.querySelector(".rc-stop").addEventListener("click", stop);
+  }
 
   /* ---------- nutrition + AI ---------- */
   function nutTotals(d) { var o = { kcal: 0, p: 0, c: 0, f: 0 }; ((d && d.meals) || []).forEach(function (m) { o.kcal += +m.kcal || 0; o.p += +m.p || 0; o.c += +m.c || 0; o.f += +m.f || 0; }); return o; }
@@ -459,13 +521,21 @@
       '<div class="field"><span>' + t("type") + "</span>" + chips("type", [["breakfast", t("m_breakfast")], ["lunch", t("m_lunch")], ["dinner", t("m_dinner")], ["snack", t("m_snack")]], preType || defaultMeal()) + "</div>" +
       '<div class="field"><span>' + t("mt_label") + "</span>" + chips("tags", [["protein", t("mt_protein")], ["veg", t("mt_veg")], ["whole", t("mt_whole")], ["mindful", t("mt_mindful")]], [], true) + "</div>" +
       '<div class="field"><span>' + t("add_photo") + '</span><div class="photo-pick"><label class="btn btn-ghost" style="width:auto">' + ic("photo") + '<input type="file" accept="image/*" capture="environment" hidden id="f-photo"></label><img id="f-prev" hidden alt=""></div></div>' +
-      '<label class="field"><span>' + t("note") + '</span><textarea id="f-note" maxlength="300"></textarea></label>' +
+      '<div class="field"><span>' + t("dict_t") + '</span><button type="button" class="btn btn-ghost dict-btn" id="f-dict">' + ic("mic") + t("dict_btn") + '</button><p class="small" id="f-dict-ok" hidden></p></div>' +
+      '<label class="field"><span>' + t("note") + '</span><textarea id="f-note" maxlength="1200"></textarea></label>' +
       '<div class="field"><span>' + t("nut_t") + '</span><button type="button" class="btn btn-ghost ai-btn" id="f-ai">' + ic("spark") + t("ai_est") + '</button><p class="small muted" id="f-ai-msg" hidden></p><div class="grid4">' + nf("kcal", t("kcal")) + nf("p", t("n_p") + " (g)") + nf("c", t("n_c") + " (g)") + nf("f", t("n_f") + " (g)") + "</div></div>" +
       '<div class="fab-row"><button class="btn btn-ghost" data-close>' + t("cancel") + '</button><button class="btn btn-gold" data-save>' + t("save") + "</button></div>",
       function (s, close) {
         bindChips(s);
         s.querySelector("[data-close]").addEventListener("click", close);
         s.querySelector("#f-photo").addEventListener("change", function (e) { var f = e.target.files[0]; if (!f) return; shrink(f).then(function (url) { photo = url; var im = s.querySelector("#f-prev"); im.src = url; im.hidden = false; }); });
+        var voice = null;
+        s.querySelector("#f-dict").addEventListener("click", function () {
+          dictate(function (res) {
+            var nt = s.querySelector("#f-note"); nt.value = (nt.value ? nt.value + " " : "") + res.text;
+            voice = res.audio; var ok = s.querySelector("#f-dict-ok"); ok.hidden = false; ok.textContent = "🎙️ " + t("dict_saved");
+          });
+        });
         var aiName = "";
         s.querySelector("#f-ai").addEventListener("click", function () {
           var b = this, msg = s.querySelector("#f-ai-msg"), note = s.querySelector("#f-note").value.trim();
@@ -480,6 +550,7 @@
         s.querySelector("[data-save]").addEventListener("click", function () {
           var k = s.querySelector("#f-date").value || dkey(), m = { id: uid(), type: chipVal(s, "type") || "lunch", tags: chipVal(s, "tags"), note: s.querySelector("#f-note").value.trim(), t: new Date().toTimeString().slice(0, 5) };
           if (aiName) m.name = aiName;
+          if (voice) { m.voice = "v_" + m.id; pPut({ id: m.voice, d: k, kind: "voice", data: voice }); }
           var nv = function (x) { var v = Math.round(+s.querySelector("#n-" + x).value || 0); return v > 0 ? Math.min(5000, v) : 0; };
           if (nv("kcal")) { m.kcal = nv("kcal"); m.p = nv("p"); m.c = nv("c"); m.f = nv("f"); }
           var go = function () { day(k).meals.push(m); var dd = day(k); if ((m.tags || []).indexOf("protein") > -1 && (m.tags || []).indexOf("veg") > -1) dd.h.nourish = 1; save(); close(); toast(t("saved")); if (done) done(); };
@@ -550,7 +621,7 @@
         var list = (S.days[k][field] || []); if (!list.length) return;
         out += '<div class="day-h">' + fmtDay(k) + '</div><div class="card" style="padding:4px 14px">';
         list.forEach(function (x, i) {
-          if (field === "meals") out += '<div class="item"><span class="thumb" data-photo="' + (x.photo || "") + '">' + ic("meal") + '</span><div><b>' + (x.name ? esc(x.name) : t("m_" + x.type)) + '</b> <small style="display:inline">' + (x.name ? t("m_" + x.type) + " · " : "") + (x.t || "") + "</small>" + (x.kcal ? '<small class="macro">' + macroLine(x) + "</small>" : "") + (x.tags && x.tags.length ? '<div class="tags">' + x.tags.map(function (g) { return "<span>" + t("mt_" + g) + "</span>"; }).join("") + "</div>" : "") + (x.note ? "<small>" + esc(x.note) + "</small>" : "") + '</div><button class="icon-btn" data-del="' + k + "|" + i + '" aria-label="' + t("delete") + '">' + ic("trash") + "</button></div>";
+          if (field === "meals") out += '<div class="item"><span class="thumb" data-photo="' + (x.photo || "") + '">' + ic("meal") + '</span><div><b>' + (x.name ? esc(x.name) : t("m_" + x.type)) + '</b> <small style="display:inline">' + (x.name ? t("m_" + x.type) + " · " : "") + (x.t || "") + "</small>" + (x.kcal ? '<small class="macro">' + macroLine(x) + "</small>" : "") + (x.voice ? '<small class="macro">🎙️ ' + t("dict_voice") + "</small>" : "") + (x.tags && x.tags.length ? '<div class="tags">' + x.tags.map(function (g) { return "<span>" + t("mt_" + g) + "</span>"; }).join("") + "</div>" : "") + (x.note ? "<small>" + esc(x.note) + "</small>" : "") + '</div><button class="icon-btn" data-del="' + k + "|" + i + '" aria-label="' + t("delete") + '">' + ic("trash") + "</button></div>";
           else out += '<div class="item"><span class="thumb">' + ic(x.type === "walk" ? "move" : "train") + "</span><div><b>" + t("t_" + x.type) + "</b><small>" + x.min + " " + t("minutes") + " · " + t("intensity") + " " + x.rpe + "/10" + (x.note ? " · " + esc(x.note) : "") + '</small></div><button class="icon-btn" data-del="' + k + "|" + i + '" aria-label="' + t("delete") + '">' + ic("trash") + "</button></div>";
         });
         out += "</div>";
@@ -560,7 +631,8 @@
       body.querySelectorAll("[data-del]").forEach(function (b) {
         b.addEventListener("click", function () {
           var a = b.dataset.del.split("|"), arr = S.days[a[0]][field], it = arr[+a[1]];
-          if (it && it.photo) { pDel(it.photo); forgetPhoto(it.photo); } arr.splice(+a[1], 1); save(); viewLog(el);
+          if (it && it.photo) { pDel(it.photo); forgetPhoto(it.photo); }
+          if (it && it.voice) { pDel(it.voice); forgetPhoto(it.voice); } arr.splice(+a[1], 1); save(); viewLog(el);
         });
       });
     } else if (cur === "measures") {
@@ -614,7 +686,7 @@
     if (hs.length) html += '<p class="eyebrow" style="margin:14px 0 8px">' + t("habits_t") + " · " + hs.length + "/" + HABITS.length + '</p><div class="tags day-tags">' + hs.map(function (h) { return "<span>" + esc(C.habitText[LANG][h][0]) + "</span>"; }).join("") + "</div>";
     var nt = nutTotals(d);
     if ((d.meals || []).length) {
-      html += '<p class="eyebrow" style="margin:16px 0 8px">' + t("log_meals") + "</p>" + (nt.kcal ? nutRow(nt) : "") + '<div class="card" style="padding:4px 14px;margin-top:8px">' + d.meals.map(function (x) { return '<div class="item" style="grid-template-columns:auto 1fr"><span class="thumb" data-photo="' + (x.photo || "") + '">' + ic("meal") + "</span><div><b>" + (x.name ? esc(x.name) : t("m_" + x.type)) + '</b> <small style="display:inline">' + t("m_" + x.type) + " · " + (x.t || "") + "</small>" + (x.kcal ? '<small class="macro">' + macroLine(x) + "</small>" : "") + (x.note ? "<small>" + esc(x.note) + "</small>" : "") + "</div></div>"; }).join("") + "</div>";
+      html += '<p class="eyebrow" style="margin:16px 0 8px">' + t("log_meals") + "</p>" + (nt.kcal ? nutRow(nt) : "") + '<div class="card" style="padding:4px 14px;margin-top:8px">' + d.meals.map(function (x) { return '<div class="item" style="grid-template-columns:auto 1fr"><span class="thumb" data-photo="' + (x.photo || "") + '">' + ic("meal") + "</span><div><b>" + (x.name ? esc(x.name) : t("m_" + x.type)) + '</b> <small style="display:inline">' + t("m_" + x.type) + " · " + (x.t || "") + "</small>" + (x.kcal ? '<small class="macro">' + macroLine(x) + "</small>" : "") + (x.voice ? '<small class="macro">🎙️ ' + t("dict_voice") + "</small>" : "") + (x.note ? "<small>" + esc(x.note) + "</small>" : "") + "</div></div>"; }).join("") + "</div>";
     }
     if ((d.tr || []).length) html += '<p class="eyebrow" style="margin:16px 0 8px">' + t("log_training") + '</p><div class="card" style="padding:4px 14px">' + d.tr.map(function (x) { return '<div class="item" style="grid-template-columns:auto 1fr"><span class="thumb">' + ic(x.type === "walk" ? "move" : "train") + "</span><div><b>" + t("t_" + x.type) + "</b><small>" + x.min + " " + t("minutes") + " · " + t("intensity") + " " + x.rpe + "/10" + (x.note ? " · " + esc(x.note) : "") + "</small></div></div>"; }).join("") + "</div>";
     if ((d.cr || []).length) html += '<p class="eyebrow" style="margin:16px 0 8px">' + t("crave_log") + '</p><div class="card" style="padding:4px 14px">' + d.cr.map(function (x) { return '<div class="kv"><span>' + esc(x.q || "—") + " · " + (x.t || "") + '</span><b class="vv v-' + x.v + '">' + t("v_" + x.v) + "</b></div>"; }).join("") + "</div>";
@@ -705,7 +777,7 @@
     var last = S.lastSync ? new Date(S.lastSync).toLocaleString(LANG === "fr" ? "fr-FR" : "en-GB", { dateStyle: "short", timeStyle: "short" }) : t("me_never");
     el.innerHTML = '<header class="top"><div><h1>' + esc(p.name) + '</h1><div class="sub" style="text-transform:none">' + t("ed_" + p.edition) + " · " + t("g_" + p.goal) + '</div></div><span class="avatar">' + esc((p.name || "?").charAt(0).toUpperCase()) + "</span></header>" +
       '<section class="card"><h2>' + t("me_share") + '</h2><div class="toggle" style="margin:0;border:0;padding:0;background:none"><div><b>' + t("share_label") + "</b><small>" + t("share_desc") + '</small></div><label class="switch"><input type="checkbox" id="share"' + (S.share ? " checked" : "") + '><i></i></label></div><p class="small muted" style="margin:10px 0 0"><span class="status-dot ' + (S.share ? "on" : "") + '"></span>' + t(S.share ? "sync_on" : "sync_off") + (S.share ? " · " + t("me_last_sync") + " : " + last : "") + (syncState ? " · " + t("sync_err") : "") + "</p></section>" +
-      '<section class="card"><h2>' + t("voice_t") + '</h2><div class="toggle" style="margin:0;border:0;padding:0;background:none"><div><b>' + t("voice_label") + "</b><small>" + t("voice_desc") + '</small></div><label class="switch"><input type="checkbox" id="voice"' + (S.voice ? " checked" : "") + '><i></i></label></div>' + (S.voice ? '<button class="btn btn-ghost" id="voice-test" style="margin-top:12px">' + t("voice_test") + "</button>" : "") + "</section>" +
+      '<section class="card"><h2>' + t("voice_t") + '</h2><div class="toggle" style="margin:0;border:0;padding:0;background:none"><div><b>' + t("voice_label") + "</b><small>" + t("voice_desc") + '</small></div><label class="switch"><input type="checkbox" id="voice"' + (S.voice ? " checked" : "") + '><i></i></label></div>' + (S.voice ? '<label class="field" style="margin-top:12px"><span>' + t("voice_pick") + '</span><select id="voice-pick"><option value="">' + t("voice_auto") + '</option></select></label><button class="btn btn-ghost" id="voice-test" style="margin-top:10px">' + t("voice_test") + '</button><p class="small muted" style="margin:10px 0 0">' + t("voice_tip") + "</p>" : "") + "</section>" +
       remCard() + nightCard() + healthCard() +
       guideCard("g_alarm") + guideCard("g_screen") +
       '<section class="card"><h2>' + t("me_profile") + '</h2><label class="field"><span>' + t("ob1_p") + '</span><input class="input" id="p-name" maxlength="30" value="' + esc(p.name) + '"></label><div class="field" style="margin-top:10px"><span>' + t("ob2_t") + "</span>" + chips("ed", [["women", t("ed_women")], ["men", t("ed_men")]], p.edition) + '</div><div class="field" style="margin-top:10px"><span>' + t("ob3_t") + "</span>" + chips("goal", ["energy", "fat", "strength", "sleep", "balance"].map(function (g) { return [g, t("g_" + g)]; }), p.goal) + '</div><div class="grid2" style="margin-top:10px"><label class="field"><span>' + t("wake") + '</span><input type="time" id="p-wake" value="' + (p.wake || "07:00") + '"></label><label class="field"><span>' + t("bed") + '</span><input type="time" id="p-bed" value="' + (p.bed || "23:00") + '"></label></div><label class="field" style="margin-top:10px"><span>' + t("water_t") + " (" + t("glasses") + ')</span><input type="number" id="p-water" min="4" max="16" value="' + (p.water || 8) + '"></label><div class="field" style="margin-top:10px"><span>' + t("me_lang") + "</span>" + chips("lang", [["fr", "Français"], ["en", "English"]], LANG) + '</div><button class="btn btn-gold" id="p-save" style="margin-top:14px">' + t("save") + "</button></section>" +
@@ -718,7 +790,16 @@
     el.querySelector("#voice").addEventListener("change", function (e) { S.voice = e.target.checked; save(true); if (S.voice) say("test"); viewMe(el); });
     el.querySelector("#nm-go").addEventListener("click", function () { startNight(el.querySelector("#nm-at").value || "07:00"); });
     el.querySelector("#hk-copy").addEventListener("click", function () { var k = (S.auth && S.auth.token) || ""; (navigator.clipboard ? navigator.clipboard.writeText(k) : Promise.reject()).then(function () { toast(t("hk_copied")); }).catch(function () { toast(k); }); });
-    var vt = el.querySelector("#voice-test"); if (vt) vt.addEventListener("click", function () { say("test"); });
+    var vp = el.querySelector("#voice-pick");
+    if (vp && "speechSynthesis" in window) {
+      var fill = function () {
+        var lg = LANG === "fr" ? "fr" : "en", vs = speechSynthesis.getVoices().filter(function (v) { return (v.lang || "").toLowerCase().indexOf(lg) === 0; });
+        vp.innerHTML = '<option value="">' + t("voice_auto") + "</option>" + vs.map(function (v) { return '<option value="' + esc(v.name) + '"' + (v.name === S.voiceName ? " selected" : "") + ">" + esc(v.name) + "</option>"; }).join("");
+      };
+      fill(); if (!speechSynthesis.getVoices().length) speechSynthesis.onvoiceschanged = fill;
+      vp.addEventListener("change", function () { S.voiceName = vp.value || null; save(true); speakTTS(tpl(t("vm_test"), { name: S.profile.name || "" })); });
+    }
+    var vt = el.querySelector("#voice-test"); if (vt) vt.addEventListener("click", function () { speakTTS(tpl(t("vm_test"), { name: S.profile.name || "" })); });
     el.querySelector("#share").addEventListener("change", function (e) {
       S.share = e.target.checked; S.consentAt = S.share ? new Date().toISOString() : null; if (!S.share) S.up = {}; save(true);
       sync().then(function () { viewMe(el); }); viewMe(el);
@@ -768,6 +849,9 @@
     if (!("speechSynthesis" in window)) return null;
     var vs = speechSynthesis.getVoices(), lg = LANG === "fr" ? "fr" : "en";
     var mine = vs.filter(function (v) { return (v.lang || "").toLowerCase().indexOf(lg) === 0; });
+    if (S.voiceName) { var chosen = mine.filter(function (v) { return v.name === S.voiceName; })[0]; if (chosen) return chosen; }
+    var hq = mine.filter(function (v) { return /premium|enhanced|neural|natural|amélioré|qualité/i.test(v.name + " " + (v.voiceURI || "")); });
+    if (hq.length) return hq.filter(function (v) { return /Amélie|Amelie|Thomas|Audrey|Aurélie|Marie|Daniel|Samantha|Ava|Zoe|Evan/i.test(v.name); })[0] || hq[0];
     var pref = /Amélie|Amelie|Audrey|Aurélie|Thomas|Marie|Google français|Denise|Samantha|Daniel|Google UK|Google US/i;
     return mine.filter(function (v) { return pref.test(v.name); })[0] || mine.filter(function (v) { return /fr-FR|en-GB|en-US/i.test(v.lang); })[0] || mine[0] || null;
   }
@@ -801,7 +885,7 @@
     if (q && history.replaceState) history.replaceState(null, "", location.pathname);
     if (!S.profile.done) return;
     if (q === "review") { S.spoken = S.spoken || {}; S.spoken.review = dkey(); save(true); return setTimeout(function () { if (S.voice) speakTTS(voiceText("review")); reviewSheet(function () { render(); }); }, 500); }
-    if (q === "morning" && S.voice) { S.spoken = S.spoken || {}; S.spoken.morning = dkey(); save(true); return setTimeout(function () { coach("routine"); }, 500); }
+    if (q === "morning" && S.voice) { S.spoken = S.spoken || {}; S.spoken.morning = dkey(); save(true); return setTimeout(function () { say("morning"); }, 500); }
     if (!S.voice) return;
     var R = remState(), now = new Date(), mins = now.getHours() * 60 + now.getMinutes(), today = dkey();
     S.spoken = S.spoken || {};
@@ -1252,7 +1336,7 @@
     }
     function stop() { clearInterval(iv); document.removeEventListener("visibilitychange", vis); if (lock) lock.release().catch(function () {}); if (music) music.stop(); try { speechSynthesis.cancel(); } catch (e) {} box.remove(); night = null; }
     box.querySelector("[data-stop]").addEventListener("click", stop);
-    box.querySelector("[data-up]").addEventListener("click", function () { stop(); coach("routine"); });
+    box.querySelector("[data-up]").addEventListener("click", function () { stop(); render(); });
     box.querySelector("[data-snooze]").addEventListener("click", function () {
       if (music) music.stop(); music = null; try { speechSynthesis.cancel(); } catch (e) {}
       var n = new Date(Date.now() + 5 * 60000); target = String(n.getHours()).padStart(2, "0") + ":" + String(n.getMinutes()).padStart(2, "0"); fired = false;

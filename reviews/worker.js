@@ -46,6 +46,7 @@ async function route(request, env, url) {
   if (p === "/api/app/ask" && m === "POST") return appAsk(request, env);
   if (p === "/api/app/photo" && m === "POST") return appPhoto(request, env);
   if (p === "/api/app/coach" && m === "POST") return appCoach(request, env);
+  if (p === "/api/app/transcribe" && m === "POST") return appTranscribe(request, env);
   if (p === "/api/app/health" && m === "POST") return appHealthIn(request, env);
   if (p === "/api/app/health" && m === "GET") return appHealthOut(request, env);
   const bk = p.match(/^\/api\/app\/book\/(men|women)$/);
@@ -68,7 +69,7 @@ async function route(request, env, url) {
     const am = p.match(/^\/api\/admin\/app\/(\d+)$/);
     if (am && m === "GET") return appDetail(env, Number(am[1]));
     if (am && m === "POST") return appAction(request, env, Number(am[1]));
-    const pm = p.match(/^\/api\/admin\/app\/(\d+)\/photo\/(m_[a-z0-9]{4,24})$/);
+    const pm = p.match(/^\/api\/admin\/app\/(\d+)\/photo\/([mv]_[a-z0-9]{4,24})$/);
     if (pm && m === "GET") return adminPhoto(env, Number(pm[1]), pm[2]);
     const abk = p.match(/^\/api\/admin\/book\/(men|women)$/);
     if (abk && m === "PUT") return bookUpload(request, env, abk[1]);
@@ -443,20 +444,22 @@ function parseJsonLoose(x) {
 }
 
 /* ---------- INNÉ app: meal photos shared with Kenji (R2 binding PHOTOS, only with consent) ---------- */
-const PHOTO_ID = /^m_[a-z0-9]{4,24}$/;
+const PHOTO_ID = /^[mv]_[a-z0-9]{4,24}$/;
+const objKey = (cid, id) => `c${cid}/${id}` + (id[0] === "v" ? ".audio" : ".jpg");
 async function appPhoto(request, env) {
   const c = await appClientByToken(request, env);
   if (!c) return json({ error: "auth" }, 401);
   if (c.revoked) return json({ error: "revoked" }, 403);
   if (!c.share) return json({ error: "consent" }, 403);
-  const b = await body(request, 700000);
+  const b = await body(request, 3600000);
   if (!b || !PHOTO_ID.test(String(b.id || "")) || typeof b.data !== "string") return json({ error: "invalid" }, 400);
-  const mt = b.data.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
+  const isVoice = b.id[0] === "v";
+  const mt = isVoice ? b.data.match(/^data:(audio\/(?:mp4|webm|ogg|mpeg|aac|x-m4a|wav))(?:;[^,]*)?;base64,([A-Za-z0-9+/=]+)$/) : b.data.match(/^data:(image\/jpeg);base64,([A-Za-z0-9+/=]+)$/);
   if (!mt) return json({ error: "invalid" }, 400);
-  const bytes = Uint8Array.from(atob(mt[1]), (x) => x.charCodeAt(0));
-  if (bytes.length > 500000) return json({ error: "size" }, 400);
+  const bytes = Uint8Array.from(atob(mt[2]), (x) => x.charCodeAt(0));
+  if (bytes.length > (isVoice ? 2600000 : 500000)) return json({ error: "size" }, 400);
   if (!env.PHOTOS) return json({ error: "storage" }, 503);
-  await env.PHOTOS.put(`c${c.id}/${b.id}.jpg`, bytes, { httpMetadata: { contentType: "image/jpeg" } });
+  await env.PHOTOS.put(objKey(c.id, b.id), bytes, { httpMetadata: { contentType: mt[1] } });
   return json({ ok: true });
 }
 async function appPhotoDelete(request, env) {
@@ -464,15 +467,15 @@ async function appPhotoDelete(request, env) {
   if (!c) return json({ error: "auth" }, 401);
   const b = await body(request);
   if (!b || !PHOTO_ID.test(String(b.id || ""))) return json({ error: "invalid" }, 400);
-  if (env.PHOTOS) await env.PHOTOS.delete(`c${c.id}/${b.id}.jpg`);
+  if (env.PHOTOS) await env.PHOTOS.delete(objKey(c.id, b.id));
   return json({ ok: true });
 }
 async function adminPhoto(env, id, pid) {
   const c = await env.DB.prepare("SELECT share, revoked FROM app_clients WHERE id = ?").bind(id).first();
   if (!c || !c.share || c.revoked || !env.PHOTOS) return json({ error: "not_found" }, 404);
-  const o = await env.PHOTOS.get(`c${id}/${pid}.jpg`);
+  const o = await env.PHOTOS.get(objKey(id, pid));
   if (!o) return json({ error: "not_found" }, 404);
-  return new Response(o.body, { headers: { "content-type": "image/jpeg", "cache-control": "private, no-store" } });
+  return new Response(o.body, { headers: { "content-type": (o.httpMetadata && o.httpMetadata.contentType) || "application/octet-stream", "cache-control": "private, no-store" } });
 }
 async function wipePhotos(env, id) {
   if (!env.PHOTOS) return;
@@ -589,4 +592,21 @@ async function appHealthOut(request, env) {
   if (!c) return json({ error: "auth" }, 401);
   let h = {}; try { h = JSON.parse(c.health || "{}"); } catch (e) {}
   return json({ ok: true, health: h });
+}
+
+/* ---------- INNÉ app: clean transcript of a dictated meal (Whisper on Workers AI) ---------- */
+async function appTranscribe(request, env) {
+  const c = await appClientByToken(request, env);
+  if (!c) return json({ error: "auth" }, 401);
+  if (c.revoked) return json({ error: "revoked" }, 403);
+  const b = await body(request, 3600000);
+  if (!b || typeof b.audio !== "string" || !/^[A-Za-z0-9+/=]+$/.test(b.audio)) return json({ error: "invalid" }, 400);
+  if (b.audio.length > 3400000) return json({ error: "size" }, 400);
+  if (!(await useAsk(env, c))) return json({ error: "limit" }, 429);
+  if (!env.AI) return json({ error: "ai" }, 503);
+  try {
+    const r = await env.AI.run("@cf/openai/whisper-large-v3-turbo", { audio: b.audio, language: b.lang === "en" ? "en" : "fr" });
+    const text = clean((r && (r.text || (r.transcription_info && r.text))) || "", 1200);
+    return json({ ok: true, text });
+  } catch (e) { return json({ error: "ai" }, 502); }
 }
