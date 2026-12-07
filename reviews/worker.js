@@ -12,7 +12,8 @@
      POST /api/admin/codes/delete          { code } remove an unused code
      POST /api/admin/password              { password } change the admin password   */
 
-import { vapidKeys, runReminders, localNow, REMINDERS } from "./push.js";
+import { vapidKeys, runReminders, localNow, REMINDERS, sendPush } from "./push.js";
+import { studioRoute, wipeWorkouts } from "./studio.js";
 
 const OFFERS = ["guide", "program", "private"];
 const LANGS = ["en", "es", "fr", "sv", "de", "it"];
@@ -52,9 +53,19 @@ async function route(request, env, url) {
   const bk = p.match(/^\/api\/app\/book\/(men|women)$/);
   if (bk && m === "GET") return appBook(request, env, bk[1]);
   if (p === "/api/app/photo/delete" && m === "POST") return appPhotoDelete(request, env);
+  const sctx = { client: appClientByToken, notify: sendPush, admin: false };
+  if (p.startsWith("/api/ex-img/") || p === "/api/app/program" || p === "/api/app/intake" || p.startsWith("/api/app/workout")) {
+    const r = await studioRoute(request, env, url, p, m, sctx);
+    if (r) return r;
+  }
   if (p.startsWith("/api/admin/")) {
     const auth = await checkAdmin(request, env);
     if (auth) return auth;
+    if (p.startsWith("/api/admin/studio/") || /^\/api\/admin\/app\/\d+\/(studio|dossier)$/.test(p)) {
+      sctx.admin = true;
+      const r = await studioRoute(request, env, url, p, m, sctx);
+      if (r) return r;
+    }
     if (p === "/api/admin/login" && m === "POST") return json({ ok: true });
     if (p === "/api/admin/reviews" && m === "GET") return adminList(env, url);
     const rm = p.match(/^\/api\/admin\/reviews\/(\d+)$/);
@@ -308,7 +319,7 @@ async function appSync(request, env) {
       .bind(clean(b.consentAt, 40) || null, now(), name, edition, data, now(), now(), c.id).run();
   } else {
     // consent withdrawn (or never given): nothing is kept on Kenji's side, photos included
-    if (c.share) await wipePhotos(env, c.id);
+    if (c.share) { await wipePhotos(env, c.id); await wipeWorkouts(env, c.id); }
     await env.DB.prepare("UPDATE app_clients SET share = 0, consent_at = NULL, data = NULL, synced_at = NULL, name = ?, edition = ?, seen_at = ? WHERE id = ?").bind(name, edition, now(), c.id).run();
   }
   return json({ ok: true });
@@ -338,7 +349,7 @@ async function appDetail(env, id) {
 }
 async function appAction(request, env, id) {
   const b = (await body(request)) || {};
-  if (b.action === "revoke" || b.action === "delete") await wipePhotos(env, id);
+  if (b.action === "revoke" || b.action === "delete") { await wipePhotos(env, id); await wipeWorkouts(env, id); }
   if (b.action === "revoke") await env.DB.prepare("UPDATE app_clients SET revoked = 1, data = NULL, share = 0 WHERE id = ?").bind(id).run();
   else if (b.action === "restore") await env.DB.prepare("UPDATE app_clients SET revoked = 0 WHERE id = ?").bind(id).run();
   else if (b.action === "delete") await env.DB.prepare("DELETE FROM app_clients WHERE id = ?").bind(id).run();

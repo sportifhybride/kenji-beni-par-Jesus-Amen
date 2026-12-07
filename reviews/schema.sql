@@ -53,3 +53,10 @@ CREATE TABLE IF NOT EXISTS app_clients (
   ask_n INTEGER,
   health TEXT
 );
+-- Coach Studio (created automatically by reviews/studio.js ensureStudio)
+-- app_clients also gets: intake TEXT, intake_at TEXT, dossier TEXT
+CREATE TABLE IF NOT EXISTS ex_custom (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS programs (id TEXT PRIMARY KEY, name TEXT NOT NULL, client_id INTEGER, template INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'draft', version INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL, note TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, approved_at TEXT, published_at TEXT);
+CREATE TABLE IF NOT EXISTS program_versions (program_id TEXT NOT NULL, version INTEGER NOT NULL, client_id INTEGER, data TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (program_id, version));
+CREATE TABLE IF NOT EXISTS workouts (id TEXT NOT NULL, client_id INTEGER NOT NULL, ts TEXT NOT NULL, program_id TEXT, pain INTEGER, data TEXT NOT NULL, PRIMARY KEY (client_id, id));
+CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, action TEXT NOT NULL, ref TEXT, detail TEXT);

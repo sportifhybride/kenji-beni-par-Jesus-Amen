@@ -166,7 +166,7 @@
       .then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
       .then(function (res) {
         if (res.s === 403 && res.j.error === "revoked") { S.auth.revoked = true; save(true); render(); return; }
-        if (res.j.ok) { S.lastSync = new Date().toISOString(); syncState = ""; save(true); if (S.share) uploadPhotos(); }
+        if (res.j.ok) { S.lastSync = new Date().toISOString(); syncState = ""; save(true); if (S.share) { uploadPhotos(); if (window.INNE_TRAIN) window.INNE_TRAIN.flush(); } }
       }).catch(function () { syncState = "pending"; });
   }
 
@@ -207,10 +207,10 @@
     if (!S.auth) return renderActivate();
     if (S.auth.revoked) return renderRevoked();
     if (!S.profile.done) return renderOnboarding();
-    var tabs = [["today", "today"], ["log", "log"], ["progress", "progress"], ["learn", "learn"], ["me", "me"]];
-    var body = { today: viewToday, log: viewLog, progress: viewProgress, learn: viewLearn, me: viewMe }[S.tab] || viewToday;
+    var tabs = [["today", "today"], ["train", "train"], ["log", "log"], ["progress", "progress"], ["learn", "learn"], ["me", "me"]];
+    var body = { today: viewToday, train: function (el) { if (window.INNE_TRAIN) window.INNE_TRAIN.view(el); }, log: viewLog, progress: viewProgress, learn: viewLearn, me: viewMe }[S.tab] || viewToday;
     root.innerHTML = '<main class="screen" id="screen"></main><nav class="tabs" aria-label="Menu">' + tabs.map(function (x) {
-      return '<button type="button" data-tab="' + x[0] + '" class="' + (S.tab === x[0] ? "on" : "") + '"' + (S.tab === x[0] ? ' aria-current="page"' : "") + ">" + ic(x[1]) + "<span>" + t("tab_" + x[0]) + "</span></button>";
+      return '<button type="button" data-tab="' + x[0] + '" class="' + (S.tab === x[0] ? "on" : "") + '"' + (S.tab === x[0] ? ' aria-current="page"' : "") + ">" + ic(x[1]) + "<span>" + (x[0] === "train" && window.INNE_TRAIN ? window.INNE_TRAIN.label() : t("tab_" + x[0])) + "</span></button>";
     }).join("") + "</nav>";
     root.querySelector(".tabs").addEventListener("click", function (e) {
       var b = e.target.closest("[data-tab]"); if (!b) return; S.tab = b.dataset.tab; save(true); render(); window.scrollTo(0, 0);
@@ -333,6 +333,7 @@
     var html = '<header class="top"><div><h1>' + hello + ", " + esc(p.name) + '</h1><div class="sub">' + fmtDay(k, true) + '</div></div><button class="avatar" data-tab-go="me" aria-label="' + t("tab_me") + '">' + esc((p.name || "?").charAt(0).toUpperCase()) + "</button></header>";
     html += '<div class="today-top solo">' + lvlChip() + "</div>";
     if (h >= 18 && !d.rv) html += '<button class="btn btn-gold routine-btn" data-review>' + ic("sleep") + t("rev_btn") + "</button>";
+    if (window.INNE_TRAIN) html += window.INNE_TRAIN.todayCard();
     if (p.edition === "women") html += cycleCard();
     html += '<section class="card"><h2>' + t("checkin") + "</h2>" +
       '<div class="scale"><span>' + t("energy") + "</span>" + dots("e", d.e) + "</div>" +
@@ -361,7 +362,7 @@
     html += '<p class="eyebrow" style="margin:18px 0 8px">' + t("quick") + '</p><div class="quick"><button data-add="meal">' + ic("meal") + t("q_meal") + '</button><button data-add="train">' + ic("train") + t("q_train") + '</button><button data-add="measure">' + ic("measure") + t("q_measure") + '</button><button data-add="photo">' + ic("photo") + t("q_photo") + "</button></div>";
     html += '<section class="card tip" style="margin-top:14px"><span class="eyebrow">' + t("tip_t") + "</span><p>" + esc(tip) + "</p></section>";
     el.innerHTML = html;
-
+    if (window.INNE_TRAIN) window.INNE_TRAIN.bindToday(el);
     el.querySelectorAll("[data-dots]").forEach(function (g) {
       g.addEventListener("click", function (e) {
         var b = e.target.closest("button"); if (!b) return; var f = g.dataset.dots, v = +b.dataset.v;
@@ -1386,6 +1387,8 @@
   }
 
   /* ---------- start ---------- */
+  window.INNE_CORE = { S: function () { return S; }, save: save, t: t, esc: esc, ic: ic, sheet: sheet, toast: toast, speakTTS: speakTTS, dkey: dkey, parse: parse, addDays: addDays, diffDays: diffDays, day: day, uid: uid, render: render, lang: function () { return LANG; }, chips: chips, bindChips: bindChips, chipVal: chipVal };
+  if (/[?&]tab=train/.test(location.search)) { S.tab = "train"; if (history.replaceState) history.replaceState(null, "", location.pathname); }
   render();
   if (S.auth && !S.auth.revoked) { dueVoice(); if (S.profile.done) { duePeriodReviews(); pullHealth().then(function () { if (S.tab === "today" && !document.querySelector(".sheet-bg,.coach,.reader,.night")) render(); }); } }
   if (S.auth && !S.auth.revoked) {
